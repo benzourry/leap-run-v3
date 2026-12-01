@@ -17,10 +17,10 @@
 
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { baseApi, domainBase, domainRegex, OAUTH } from '../_shared/constant.service';
+import { baseApi, OAUTH } from '../_shared/constant.service';
 import { UserService } from '../_shared/service/user.service';
 import { Meta, Title } from '@angular/platform-browser';
-import { btoaUTF } from '../_shared/utils';
+import { btoaUTF, getPath } from '../_shared/utils';
 import { SafePipe } from '../_shared/pipe/safe.pipe';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -43,6 +43,7 @@ export class LoginComponent implements OnInit {
 
   redirect: string = '';
   app = signal<any>(null);
+  appLoadError = signal('');
   baseApi: string = baseApi;
 
   iconSplitPipe = new IconSplitPipe();
@@ -62,17 +63,23 @@ export class LoginComponent implements OnInit {
       .subscribe(params => this.redirect = params['redirect'] || '/');
 
     this.runService.getRunAppByPath(this.getPath())
-      .subscribe(res => {
-        this.buildLoginList(res);
-        this.app.set(res);
-        this.runService.$app.set(this.app);
-        this.titleService.setTitle('Login ' + res.title);
-        let desc = res.title;
-        if (res.description){
-          desc = res.description;
+      .subscribe({
+        next: res => {
+          this.buildLoginList(res);
+          this.app.set(res);
+          this.runService.$app.set(res);
+          this.titleService.setTitle('Login ' + res.title);
+          let desc = res.title;
+          if (res.description) {
+            desc = res.description;
+          }
+          this.meta.addTag({name:'description', content: desc});
+        },
+        error: err => {
+          console.error('Unable to load app login configuration', err);
+          this.appLoadError.set('Unable to load the app. Check the app path and backend connection, then try again.');
         }
-        this.meta.addTag({name:'description', content: desc})
-      })
+      });
   }
 
   buildLoginList(app) {
@@ -149,13 +156,7 @@ export class LoginComponent implements OnInit {
     this.loginList.set(loginList);
   }
 
-  getPath() {
-    if (window.location.host.indexOf(domainBase) > -1) {
-      return 'path:' + window.location.host.match(domainRegex)[1];
-    } else {
-      return 'domain:' + window.location.host;
-    }
-  }
+  getPath = getPath;
 
   login(server) {
     window.localStorage.setItem('server', server);

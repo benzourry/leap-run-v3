@@ -102,11 +102,16 @@ export class RunService {
 
   getRunAppByPath(appPath: string, httpParam?: any) {
     return this.http.get<any>(`${this.baseApi}/run/app/path/${appPath}`, { params: httpParam })
-    .pipe(map(res => ({
-      ...res,
-      f: atobUTF(res._f, '@'),
-      x: this.safeParse(atobUTF(res._x, '@'))
-    })))
+    .pipe(map(res => {
+      if (res == null) {
+        throw new Error(`App not found for path: ${appPath}`);
+      }
+      return {
+        ...res,
+        f: atobUTF(res._f, '@'),
+        x: this.safeParse(atobUTF(res._x, '@'))
+      };
+    }))
   }
 
   checkPath(value: any) {
@@ -331,8 +336,8 @@ export class RunService {
     return this.http.post(`${this.baseApi}/cogna/${cognaId}/extract`,{text: text, docList: docList, fromCogna: fromCogna, email:email});
   }
 
-  cognaImgCls(cognaId: number, docList: string[], fromCogna: boolean, email: string): any {
-    return this.http.post(`${this.baseApi}/cogna/${cognaId}/imgcls`,{docList: docList, fromCogna: fromCogna, email:email});
+  cognaImgCls(cognaId: number, docList: string[], fromCogna: boolean, email: string): Observable<Record<string, { desc: string; score: number }[]>> {
+    return this.http.post<Record<string, { desc: string; score: number }[]>>(`${this.baseApi}/cogna/${cognaId}/imgcls`, { docList: docList, fromCogna: fromCogna, email: email });
   }
 
   cognaPrompt(cognaId: number, prompt: string, fileList: string[], param:any, fromCogna: boolean, email: string): any {

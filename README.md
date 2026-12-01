@@ -147,6 +147,18 @@ ng serve
 
 Then, open [http://localhost:4200](http://localhost:4200) in your browser.
 
+### Testing an app locally
+
+Configure the backend URLs in `src/app/_shared/constant-localhost.service.ts` for an accessible LEAP-IO instance, then start the development server. On `localhost` or a loopback IP, enter the app's configured app path when prompted. Append `--dev` when testing a development app.
+
+The selection is saved for the browser tab's session and survives same-tab OAuth redirects and reloads. Use **Change test app** to select another app; changing apps clears the local runtime's saved login and starts at the new app's home page. Browser tabs on the same origin share login storage, so avoid testing different apps simultaneously in separate tabs. Browser storage and backend access must be enabled.
+
+The prompt is available only in development mode on loopback hosts. Deployed subdomains and forwarded domains continue to resolve normally.
+
+The designer and runtime have different implementations of `src/app/_shared/app-identity.ts`. Keep the runtime version when copying shared files; both projects' `getPath()` utility delegates to their local implementation.
+
+The runtime uses `@ng-select/ng-select` 23 for Angular 22 compatibility; the designer currently uses version 21. Check select-related behavior when copying shared runtime components between the projects.
+
 ## Building for Production
 
 To generate an optimized production build, use:

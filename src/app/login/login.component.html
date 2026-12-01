@@ -1,4 +1,6 @@
-@if (app()) {
+@if (appLoadError()) {
+  <div class="p-5 text-center text-danger" role="alert">{{ appLoadError() }}</div>
+} @else if (app()) {
   <div class="d-flex justify-content-center align-items-center flex-column wrapper m-a p-3">
     @if (!app().logo) {
       <img id="img-logo" class="mb-3" src="assets/icons/logo.svg" width="150" />

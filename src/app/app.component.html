@@ -7,8 +7,29 @@
       <div></div>
     </div>
   </div>
-}@else{
+} @else if (selectingApp()) {
+  <main class="container py-5" style="max-width: 32rem">
+    <h1 class="h3">Test an app locally</h1>
+    <p>Enter the app path configured in the designer. Add <code>--dev</code> to test a development app.</p>
+    <form (submit)="$event.preventDefault(); selectApp()">
+      <label class="form-label" for="local-app-path">App path</label>
+      <input id="local-app-path" class="form-control" type="text" [formControl]="appPathControl"
+        autocomplete="off" required [attr.aria-invalid]="selectionError() ? 'true' : null"
+        [attr.aria-describedby]="selectionError() ? 'local-app-path-error' : null">
+      @if (selectionError()) {
+        <p id="local-app-path-error" class="text-danger mt-2" role="alert">{{ selectionError() }}</p>
+      }
+      <button type="submit" class="btn btn-primary mt-3">Open app</button>
+      @if (path()) {
+        <button type="button" class="btn btn-link mt-3" (click)="cancelChangeApp()">Cancel</button>
+      }
+    </form>
+  </main>
+} @else {
   <div class="fixed-bottom w-100" style="z-index: 1050;">
+    @if (localTesting) {
+      <button type="button" class="btn btn-secondary btn-sm m-2" (click)="changeApp()">Change test app</button>
+    }
     @if (updateAvailable()) {
       <div style="background:red;padding:1em; color: white; font-size: .9em" (click)="reload()">
         Update available! Click this message to update

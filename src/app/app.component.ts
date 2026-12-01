@@ -15,15 +15,17 @@
 // You should have received a copy of the GNU General Public License
 // along with LEAP.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 // import { PushService } from './_shared/service/push.service';
 // import { RunService } from './service/run.service';
 import { UtilityService } from './_shared/service/utility.service';
-import { domainRegex, baseApi, domainBase } from './_shared/constant.service';
+import { baseApi } from './_shared/constant.service';
 import { NgbConfig } from '@ng-bootstrap/ng-bootstrap';
 import { filter, map } from 'rxjs';
-import { RouterOutlet } from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { getRuntimePath, isLocalRuntimeTesting, localAppPathKey, localAuthPathKey } from './_shared/app-identity';
 // import { ToastsContainer } from './_shared/component/toasts-container.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ToastsContainer } from './run/_component/toasts-container.component';
@@ -36,7 +38,8 @@ import { ThemeService } from './_shared/service/theme.service';
     selector: 'app-root',
     templateUrl: './app.component.html',
     styleUrls: ['./app.component.scss'],
-    imports: [RouterOutlet, ToastsContainer, FaIconComponent]
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    imports: [RouterOutlet, ToastsContainer, FaIconComponent, ReactiveFormsModule]
 })
 export class AppComponent implements OnInit, OnDestroy {
 
@@ -45,6 +48,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private utilityService = inject(UtilityService)
   private ngbConfig = inject(NgbConfig)
   private themeService = inject(ThemeService);
+  private router = inject(Router);
 
   title = 'app';
   path = signal<string>('');
@@ -52,6 +56,15 @@ export class AppComponent implements OnInit, OnDestroy {
   serverDown = signal<boolean>(false);
   appLoading = signal<boolean>(false);
   updateAvailable = signal<boolean>(false);
+  readonly localTesting = isLocalRuntimeTesting();
+  readonly selectingApp = signal(this.localTesting);
+  readonly selectionError = signal('');
+  readonly appPathControl = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.pattern(/^[a-zA-Z0-9_$-]+$/)]
+  });
+  private navigationStarted = false;
+  private changingApp = false;
 
   constructor() {
 
@@ -69,30 +82,113 @@ export class AppComponent implements OnInit, OnDestroy {
 
   }
 
-  getPath() {
-    if (window.location.host.indexOf(domainBase) > -1) {
-      return 'path:' + window.location.host.match(domainRegex)[1];
-    } else {
-      return 'domain:' + window.location.host;
-    }
-  }
-
   offline = signal<boolean>(false);
 
   ngOnInit() {
-    this.path.set(this.getPath());
-    this.checkPath(this.path());
-    document.querySelector('#manifest-placeholder').setAttribute('href', `${baseApi}/app/${this.path()}/manifest.json`);
-    document.querySelector('#favicon-placeholder').setAttribute('href', `${baseApi}/app/${this.path()}/logo/16`);
+    if (this.localTesting) {
+      let savedPath: string | null = null;
+      try {
+        savedPath = sessionStorage.getItem(localAppPathKey);
+      } catch {
+        this.selectionError.set('Browser session storage is unavailable. Enable storage to test an app.');
+      }
+      if (savedPath) {
+        this.appPathControl.setValue(savedPath);
+        if (this.appPathControl.valid) {
+          this.checkLocalPath(savedPath);
+        } else {
+          this.selectionError.set('The saved app path is invalid. Enter an app path to continue.');
+        }
+      }
+    } else {
+      this.path.set(getRuntimePath());
+      this.setAppLinks(this.path());
+      this.checkPath(this.path());
+    }
 
     
     if (window.self !== window.top) {
       document.documentElement.classList.add('is-embedded');
       document.body.classList.add('is-embedded');
     }
-    
-    document.addEventListener('click', this.globalClickListener, { passive: true, capture: true });
 
+    document.addEventListener('click', this.globalClickListener, { passive: true, capture: true });
+  }
+
+  selectApp() {
+    this.appPathControl.setValue(this.appPathControl.value.trim());
+    if (this.appPathControl.invalid) {
+      this.appPathControl.markAsTouched();
+      this.selectionError.set('Enter an app path using letters, numbers, underscores, dollar signs or hyphens.');
+      return;
+    }
+    this.checkLocalPath(this.appPathControl.value);
+  }
+
+  changeApp() {
+    this.changingApp = true;
+    this.selectionError.set('');
+    this.selectingApp.set(true);
+  }
+
+  cancelChangeApp() {
+    this.changingApp = false;
+    this.appPathControl.setValue(this.path().replace(/^path:/, ''));
+    this.selectingApp.set(false);
+  }
+
+  private checkLocalPath(appPath: string) {
+    this.selectionError.set('');
+    this.appLoading.set(true);
+    this.runService.checkPath(`path:${appPath}`).subscribe({
+      next: exists => {
+        this.appLoading.set(false);
+        if (!exists) {
+          this.selectingApp.set(true);
+          this.selectionError.set('No app exists with this path. Check the path and try again.');
+          return;
+        }
+        let previousPath: string | null;
+        try {
+          previousPath = sessionStorage.getItem(localAppPathKey);
+          const authPath = localStorage.getItem(localAuthPathKey);
+          if (authPath !== appPath || (this.changingApp && previousPath !== appPath)) {
+            for (const key of ['auth', 'user', 'server', 'redirect', 'appId', 'noframe', 'debugAppId', 'debugEmail']) {
+              localStorage.removeItem(key);
+            }
+          }
+          localStorage.setItem(localAuthPathKey, appPath);
+          sessionStorage.setItem(localAppPathKey, appPath);
+        } catch {
+          this.selectingApp.set(true);
+          this.selectionError.set('Browser storage is unavailable. Enable storage to test an app.');
+          return;
+        }
+        this.path.set(`path:${appPath}`);
+        this.setAppLinks(this.path());
+        if (this.changingApp && previousPath !== appPath) {
+          history.replaceState(null, '', `${location.pathname}#/`);
+          this.reload();
+          return;
+        }
+        this.changingApp = false;
+        this.selectingApp.set(false);
+        if (!this.navigationStarted) {
+          this.navigationStarted = true;
+          this.router.initialNavigation();
+        }
+      },
+      error: () => {
+        this.appLoading.set(false);
+        this.selectingApp.set(true);
+        this.selectionError.set('Could not check the app path. Check the backend connection and try again.');
+      }
+    });
+  }
+
+  private setAppLinks(path: string) {
+    document.querySelector('#manifest-placeholder')?.setAttribute('href', `${baseApi}/app/${path}/manifest.json`);
+    document.querySelector('#favicon-placeholder')?.setAttribute('href', `${baseApi}/app/${path}/logo/16`);
   }
 
   checkPath(p: string) {

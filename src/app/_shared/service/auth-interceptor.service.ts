@@ -4,13 +4,17 @@ import { tap } from "rxjs/operators";
 import { Injectable } from "@angular/core";
 import { UserService } from './user.service';
 import { atobUTF } from "../utils";
-import { base } from "../constant.service";
+import { base, baseApi } from "../constant.service";
+import { isLocalRuntimeTesting } from "../app-identity";
 
 @Injectable()
 export class AuthenticationInterceptor implements HttpInterceptor {
   constructor(private userService: UserService) { }
   
   intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
+    if (isLocalRuntimeTesting() && req.url === `${baseApi}/app/check-by-key`) {
+      return next.handle(req);
+    }
     
     const isInternalApi = req.url.indexOf(base) > -1;
     

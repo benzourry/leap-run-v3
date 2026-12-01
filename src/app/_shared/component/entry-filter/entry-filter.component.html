@@ -1,0 +1,226 @@
+<input type="text" class="w-100 form-control my-2" [(ngModel)]="filterField" [ngModelOptions]="{standalone: true}" name="filterField"
+  placeholder="Type to filter fields">
+
+<p class="small text-secondary">
+  Select fields available to users and optionally set presets. Operators apply to both.
+  Custom query criteria must use the same field and operator key.
+</p>
+<p class="small text-secondary">
+  {{filters().length}} user filters selected; {{activePresetCount()}} active preset conditions.
+  Query parameters override presets; presets override user values for the same key.
+</p>
+@if (operatorError) {
+  <div class="alert alert-warning py-2" role="alert">{{operatorError}}</div>
+}
+
+@for (fm of ['data','prev']; track fm) {
+  @if (formHolder()[fm]) {
+    @let sections = sectionItems()[fm] || [];
+    @let firstSectionIndex = sections.findIndex(sec => sec.section?.id != -1 && hasVisibleFields(fm, sec.items));
+    <div class="form-group mb-3">
+      <label class="form-label">Included Filters ({{formHolder()[fm].title}})</label>
+      
+      @for (sec of sections; track $index) {
+        @let visibleItems = sec.items | filter:filterField;
+        @if (hasVisibleFields(fm, visibleItems)) {
+          <details class="filter-section-group" [open]="!!filterField || $index === firstSectionIndex">
+            <summary [title]="sec.section.title">
+              <fa-icon class="filter-section-toggle-icon" [icon]="['fas','angle-right']" [fixedWidth]="true"></fa-icon>
+              {{sec.section.title}}
+            </summary>
+            @for (f of visibleItems; track $index) {
+              @let field = formHolder()[fm].items[f.code];
+              @let prefix = getPrefix(fm, sec.section);
+              @let prefixedField = prefix + '.' + f.code;
+          
+              @if (field && !excludedTypes.includes(field.type)) {
+                <div class="filter-row">
+                  @let allowDynamic = !noDynamicTypes.includes(field.type);
+                  @let dynKey = 'dynamic.' + f.code + '.code';
+                  @let isDynamic = presetFilters()[dynKey];
+                  @let bindPath = getBindingPath(field, prefixedField);
+                  @let operator = getFilterOperator(presetFilters(), field, bindPath);
+                  @let operatorOptions = filterOperatorOptions(field, bindPath);
+                  @let valueKey = filterKey(bindPath, operator);
+                  @let legacyDynamicNumber = isLegacyDynamicNumber(field, bindPath, isDynamic);
+
+                  <div class="d-flex flex-nowrap align-items-center gap-2">
+                <div class="form-check flex-grow-1 filter-field">
+                  <input type="checkbox" class="form-check-input" id="filter{{f.code}}{{fm}}" [value]="f.code"
+                    (click)="toggleItem(field, fm, formHolder()[fm].id, sec.section.type, prefix)"
+                    [checked]="checkItem(field, fm)">
+                  <label class="form-check-label d-flex" for="filter{{f.code}}{{fm}}" [class.fst-italic]="sec.section.id == -1">
+                    <span class="text-secondary filter-section" [title]="sec.section.title">{{sec.section.title}}</span>
+                    <span class="text-secondary flex-shrink-0">&nbsp;-&nbsp;</span>
+                    <span class="text-truncate" [title]="field.label">{{field.label}}</span>
+                  </label>
+                </div>
+                @if (allowDynamic) {
+                  <div class="form-check flex-shrink-0">
+                    <input type="checkbox" class="form-check-input" id="filter{{f.code}}{{fm}}-dyn"
+                      [(ngModel)]="presetFilters()[dynKey]" [ngModelOptions]="{standalone: true}" name="dynamic-{{f.code}}">
+                    <label class="form-check-label" for="filter{{f.code}}{{fm}}-dyn">Dynamic</label>
+                  </div>
+                }
+                  </div>
+
+                  <div class="input-group input-group-sm filter-controls">
+                @if (operatorOptions.length > 1) {
+                  <select #operatorSelect class="form-select filter-operator" id="operator-{{prefixedField}}"
+                    [attr.aria-label]="'Operator for ' + field.label"
+                    [ngModel]="operator" [ngModelOptions]="{standalone: true}"
+                    (change)="changeOperator(field, bindPath, operatorSelect)">
+                    @for (option of operatorOptions; track option.value) {
+                      <option [value]="option.value">{{option.label}}</option>
+                    }
+                  </select>
+                }
+
+                @if (allowDynamic && isDynamic) {
+                  @if (operator === 'range' && !legacyDynamicNumber) {
+                    <input class="form-control" type="text" name="{{prefixedField}}~from"
+                      [attr.aria-label]="'Preset from for ' + field.label"
+                      [(ngModel)]="presetFilters()[prefixedField + '~from']" [ngModelOptions]="{standalone: true}" placeholder="ie: {{'{'}}{{'{'}}todayStart{{'}'}}{{'}'}}" />
+                    <input class="form-control" type="text" name="{{prefixedField}}~to"
+                      [attr.aria-label]="'Preset to for ' + field.label"
+                      [(ngModel)]="presetFilters()[prefixedField + '~to']" [ngModelOptions]="{standalone: true}" placeholder="ie: {{'{'}}{{'{'}}todayEnd{{'}'}}{{'}'}}" />
+                  } @else {
+                    <input class="form-control" type="text" name="{{prefixedField}}"
+                      [attr.aria-label]="'Preset for ' + field.label"
+                      [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" placeholder="ie: {{'{'}}{{'{'}}$user$.email{{'}'}}{{'}'}}">
+                  }
+                } 
+                @else {
+                  @if (['in', 'notin', 'has', 'nothas'].includes(operator)
+                    && ['select', 'radio', 'simpleOption', 'modelPicker'].includes(field.type)) {
+                    <input class="form-control" type="text" name="{{prefixedField}}-values"
+                      [attr.aria-label]="'Preset for ' + field.label"
+                      [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" placeholder="Comma-separated values" />
+                  } @else {
+                  @switch(field.type) {
+                    
+                    @case('text') {
+                      <input class="form-control" type="text" name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" placeholder="Preset" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" />
+                    }
+                    @case('textarea') {
+                      <input class="form-control" type="text" name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" placeholder="Preset" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" />
+                    }
+                    @case('eval') {
+                      <input class="form-control" type="text" name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" placeholder="Preset" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" />
+                    }
+                    @case('qr') {
+                      <input class="form-control" type="text" name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" placeholder="Preset" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" />
+                    }
+                    
+                    @case('simpleOption') {
+                      <select class="form-select" name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}">
+                        <option value="" disabled>Preset</option>
+                        @for (item of field.options|asList; track $index) {
+                          <option [value]="item">{{item}}</option>
+                        }
+                      </select>
+                    }
+
+                    @case('select') {
+                      <select class="form-select" #optionInput name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}">
+                        <option value="" disabled>{{optionInput.value || 'Preset'}}</option>
+                        @for (item of lookup()[f.code]; track $index) {
+                          <option [value]="item.code">{{item.name}}</option>
+                        }
+                      </select>
+                    }
+                    @case('radio') {
+                      <select class="form-select" #optionInput name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}">
+                        <option value="" disabled>{{optionInput.value || 'Preset'}}</option>
+                        @for (item of lookup()[f.code]; track $index) {
+                          <option [value]="item.code">{{item.name}}</option>
+                        }
+                      </select>
+                    }
+
+                    @case('checkboxOption') {
+                      <select class="form-select" name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}">
+                        <option value="" disabled>Preset</option>
+                        @for (item of lookup()[f.code]; track $index) {
+                          <option [value]="item.code">{{item.name}}</option>
+                        }
+                      </select>
+                    }
+
+                    @case('modelPicker') {
+                      <select class="form-select" name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}">
+                        <option value="" disabled>Preset</option>
+                        @for (item of lookup()[f.code]; track $index) {
+                          <option [ngValue]="item[field.bindLabel]">{{item[field.bindLabel]}}</option>
+                        }
+                      </select>
+                    }
+
+                    @case('checkbox') {
+                      <select class="form-select" name="{{prefixedField}}" [attr.aria-label]="'Preset for ' + field.label" [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}">
+                        <option value="" disabled>Preset</option>
+                        <option [value]="true">Yes</option>
+                        <option [value]="false">No</option>
+                      </select>
+                    }
+
+                    @case('date') {
+                      @if (operator === 'range') {
+                      <input class="form-control" type="text" name="{{prefixedField}}~from"
+                        [attr.aria-label]="'Preset from for ' + field.label"
+                        [(ngModel)]="presetFilters()[prefixedField+'~from']" [ngModelOptions]="{standalone: true}" placeholder="From" (click)="dfrom.toggle()" ngbDatepicker #dfrom="ngbDatepicker" />
+                      <input class="form-control" type="text" name="{{prefixedField}}~to"
+                        [attr.aria-label]="'Preset to for ' + field.label"
+                        [(ngModel)]="presetFilters()[prefixedField+'~to']" [ngModelOptions]="{standalone: true}" placeholder="To" (click)="dto.toggle()" ngbDatepicker #dto="ngbDatepicker" />
+                      } @else {
+                        <input class="form-control" type="text" name="{{prefixedField}}-value"
+                          [attr.aria-label]="'Preset for ' + field.label"
+                          [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" placeholder="Date" (click)="dateValue.toggle()" ngbDatepicker #dateValue="ngbDatepicker" />
+                      }
+                    }
+
+                    @default {
+                      @if (['scaleTo5', 'scaleTo10', 'scale', 'number'].includes(field.type)) {
+                        @if (operator === 'range') {
+                        <input class="form-control" type="number" name="{{prefixedField}}~from"
+                          [attr.aria-label]="'Preset from for ' + field.label"
+                          [(ngModel)]="presetFilters()[prefixedField+'~from']" [ngModelOptions]="{standalone: true}"
+                          [max]="presetFilters()[prefixedField+'~to'] ?? null" placeholder="From" />
+                        <input class="form-control" type="number" name="{{prefixedField}}~to"
+                          [attr.aria-label]="'Preset to for ' + field.label"
+                          [(ngModel)]="presetFilters()[prefixedField+'~to']" [ngModelOptions]="{standalone: true}"
+                          [min]="presetFilters()[prefixedField+'~from'] ?? null" placeholder="To" />
+                        } @else {
+                          <input class="form-control" type="number" name="{{prefixedField}}-value"
+                            [attr.aria-label]="'Preset for ' + field.label"
+                            [(ngModel)]="presetFilters()[valueKey]" [ngModelOptions]="{standalone: true}" placeholder="Value" />
+                        }
+                      }
+                      }
+                    }
+                  }
+                }
+
+                <button type="button" class="btn btn-secondary bg-secondary-subtle border-secondary-subtle text-secondary-emphasis"
+                  aria-label="Clear preset"
+                  title="Clear preset"
+                  (click)="clearPreset(legacyDynamicNumber ? [bindPath] : getClearKeys(field, prefixedField))">
+                  <fa-icon [icon]="['fas','trash']" [fixedWidth]="true"></fa-icon>
+                </button>
+
+                  </div>
+                  @if (isRangeFilter(field) && field.type !== 'date' && operator === 'range'
+                    && !(allowDynamic && isDynamic)
+                    && presetFilters()[prefixedField+'~from'] != null && presetFilters()[prefixedField+'~to'] != null
+                    && presetFilters()[prefixedField+'~from'] > presetFilters()[prefixedField+'~to']) {
+                    <span class="text-danger small">From must not exceed To.</span>
+                  }
+                </div>
+              }
+            }
+          </details>
+        }
+      }
+    </div>
+  }
+}

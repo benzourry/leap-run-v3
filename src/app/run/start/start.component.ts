@@ -18,15 +18,15 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, OnDestroy, OnInit, signal, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UserService } from '../../_shared/service/user.service';
-import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, NavigationStart, NavigationCancel, NavigationError, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { UtilityService } from '../../_shared/service/utility.service';
 import { NgbCollapse, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { PlatformLocation, NgClass, NgStyle } from '@angular/common';
-import { baseApi, domainBase, base } from '../../_shared/constant.service';
+import { baseApi, base } from '../../_shared/constant.service';
 import { Title } from '@angular/platform-browser';
-import { Observable, firstValueFrom, lastValueFrom } from 'rxjs';
+import { lastValueFrom } from 'rxjs';
 import { PageTitleService } from '../../_shared/service/page-title-service';
-import { ServerDate, compileTpl, createProxy, deepMerge, getPath, getQuery, loadScript} from '../../_shared/utils';
+import { ServerDate, compileTpl, createProxy, deepMerge, getPath, getQuery, loadScript } from '../../_shared/utils';
 import { LogService } from '../../_shared/service/log.service';
 import { SwPush } from '@angular/service-worker';
 import { PushService } from '../../_shared/service/push.service';
@@ -41,7 +41,7 @@ import { PageTitleComponent } from '../_component/page-title.component';
 import { EntryService } from '../_service/entry.service';
 import { RunService } from '../_service/run.service';
 import { IconSplitPipe } from '../../_shared/pipe/icon-split.pipe';
-import { ThemeToggleComponent } from '../_component/theme-toggle.component';
+import { ThemeToggleComponent } from "../_component/theme-toggle.component";
 import { ListComponent } from '../list/list.component';
 import { ScreenComponent } from '../screen/screen.component';
 
@@ -50,8 +50,10 @@ import { ScreenComponent } from '../screen/screen.component';
   templateUrl: './start.component.html',
   styleUrls: ['./start.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FaIconComponent, RegisterComponent, PageTitleComponent, NgbCollapse,
-    NgClass, NgStyle, RouterLinkActive, RouterOutlet, SafePipe, IconSplitPipe, ThemeToggleComponent]
+  imports: [
+    RouterLink, FaIconComponent, RegisterComponent, PageTitleComponent, NgbCollapse,
+    NgClass, NgStyle, RouterLinkActive, RouterOutlet, SafePipe, IconSplitPipe, ThemeToggleComponent
+  ]
 })
 export class StartComponent implements OnInit, OnDestroy {
 
@@ -73,37 +75,13 @@ export class StartComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
 
-  // Signals for state management
+  // --- Signals & Computed States ---
   appLoading = signal<boolean>(false);
-  validPath = computed(() => !!this.app());
-  offline = signal<boolean>(false);
-  sidebarActive = signal<boolean>(false);
-  frameless = computed(() => (getQuery('noframe') || localStorage.getItem('noframe')) === 'true');
-  pushDismissed = signal(localStorage.getItem('pushDismissed') === '1');
-  maintenance = computed(() => {
-    const app = this.app();
-    const path = this.getPath();
-    return !this.editMode && !!app && !app.live && !path.includes('--dev');
-  });
-  darkMode = signal<boolean>(false);
   app = signal<any>(null);
-  lang = computed(() => this.app().x?.lang); 
   user = signal<any>(null);
   navis = signal<any[]>([]);
-  
-  // Bottom Navigation Signals & Computeds
   sideNavGroups = computed(() => this.navis().filter(g => g.x?.type !== 'bottom'));
   bottomNavGroups = computed(() => this.navis().filter(g => g.x?.type === 'bottom'));
-  currentPath = signal<string>(this.router.url.split('?')[0]);
-  startPage = computed(() => this.app()?.startPage ?? 'start');
-  isStartPage = computed(() => {
-    const start = this.startPage();
-    const current = this.currentPath();
-    return current.endsWith('/' + start) || current === '/' + start;
-  });
-  isPeekExpanded = signal<boolean>(false);
-  activeBottomNavIndex = signal<number>(0);
-
   naviData = signal<any>(null);
   badge = signal<any>({});
   appUserList = signal<any[]>([]);
@@ -111,37 +89,52 @@ export class StartComponent implements OnInit, OnDestroy {
   preGroup = signal<Record<string, boolean>>({});
   preItem = signal<Record<string, boolean>>({});
   navToggle = signal<Record<number, boolean>>({});
-  
-  get appConfig(): any { return this.runService.appConfig; }
-  
-  baseUrl = computed(() => {
-    return (
-      location.protocol +
-      '//' +
-      location.hostname +
-      (location.port ? ':' + location.port : '') +
-      '/#' +
-      this.preurl()
-    );
-  });
-  
+  offline = signal<boolean>(false);
+  sidebarActive = signal<boolean>(false);
+  pushDismissed = signal(localStorage.getItem('pushDismissed') === '1');
+  darkMode = signal<boolean>(false);
   screen = signal<any>(null);
   mailboxBadge = signal<number>(0);
+  preurl = signal<string>('');
+  
+  // Computed values
+  validPath = computed(() => !!this.app());
+  lang = computed(() => this.app()?.x?.lang);
+  startPage = computed(() => this.app()?.startPage ?? 'start');
+  currentPath = signal<string>(this.router.url.split('?')[0]);
+  isStartPage = computed(() => {
+    const start = this.startPage();
+    const current = this.currentPath();
+    // Checks if the current URL ends with the start page
+    return current.endsWith('/' + start) || current === '/' + start;
+  });
+  isPeekExpanded = signal<boolean>(false);
+  activeBottomNavIndex = signal<number>(0);
+
+  frameless = computed(() => (getQuery('noframe') || localStorage.getItem('noframe')) === 'true');
+  isDev = computed(() => this.app()?.email?.includes(this.userService.getActualUser()?.email) ?? false);
+  showEdit = this.isDev; // Removed duplicate computation
+  
+  maintenance = computed(() => {
+    const app = this.app();
+    return !this.editMode && !!app && !app.live && !this.getPath().includes('--dev');
+  });
+
+  baseUrl = computed(() => `${location.protocol}//${location.hostname}${location.port ? ':' + location.port : ''}/#${this.preurl()}`);
 
   // --- Cookie Banner Signals ---
   private readonly cookieConsentName = 'app_cookie_consent';
   cookieConsentStatus = signal<boolean>(false); 
   showCookieBanner = computed(() => !!this.app()?.x?.cookieBanner && !this.cookieConsentStatus());
 
+  // --- Constants & Variables ---
   readonly baseApi = baseApi;
   readonly base = base;
   readonly VAPID_PUBLIC_KEY = 'BIRiQCpjtaORtlvwZ7FzFkf8V799iGvEX1kQtO86y-BdiGpAMvXN4UDU1DWEqrpPEAiDDVilG8WKk62NjFc1Opo';
 
-  editMode: boolean = false;
-  active = false;
-  path: string;
+  get appConfig(): any { return this.runService.appConfig; }
 
-  preurl = signal<string>('');
+  editMode: boolean = false;
   appId: number;
   $param$: any = {};
   accessToken: string = '';
@@ -150,9 +143,8 @@ export class StartComponent implements OnInit, OnDestroy {
   pushSubError: any;
   appUrl: string = '';
 
-  isRouting = signal<boolean>(false);  
+  isRouting = signal<boolean>(false);
   private isInitialNavigation = true; // initial flag after hard refresh
-
 
   _this = createProxy({}, () => this.cdr.markForCheck());
 
@@ -161,17 +153,12 @@ export class StartComponent implements OnInit, OnDestroy {
     
     this.utilityService.testOnline$()
       .pipe(takeUntilDestroyed())
-      .subscribe((online) => this.offline.set(!online));
+      .subscribe(online => this.offline.set(!online));
       
     this.swPush.notificationClicks
       .pipe(takeUntilDestroyed())
-      .subscribe((arg) => {
-        console.log(
-          'Action: ' + arg.action,
-          'Notification data: ' + arg.notification.data,
-          'Notification data.url: ' + arg.notification.data.url,
-          'Notification data.body: ' + arg.notification.body
-        );
+      .subscribe(arg => {
+        console.log('Action: ' + arg.action, 'Notification data:', arg.notification.data);
       });
   }
 
@@ -180,20 +167,15 @@ export class StartComponent implements OnInit, OnDestroy {
     ListComponent.clearCache();
     ScreenComponent.clearCache();
     
+
     this.cookieConsentStatus.set(!!this.getCookie(this.cookieConsentName));
     window.localStorage.setItem('noframe', String(this.frameless()));
     this.accessToken = this.userService.getToken();
 
-    Reflect.defineProperty(window, '_conf', {
-      get: () => this.appConfig,
-      configurable: true
-    });
+    Reflect.defineProperty(window, '_conf', { get: () => this.appConfig, configurable: true });
+    Reflect.defineProperty(window, '_this_start', { get: () => this._this, configurable: true });
 
-    Reflect.defineProperty(window, '_this_start', {
-      get: () => this._this,
-      configurable: true
-    });
-
+    // Flattened user > params fetching
     this.userService.getUser().pipe(
       takeUntilDestroyed(this.destroyRef),
       tap((user) => {
@@ -205,17 +187,13 @@ export class StartComponent implements OnInit, OnDestroy {
     ).subscribe((params: Params) => {
       this.$param$ = params;
       this.appId = params['appId'];
+      
       if (this.appId) {
         this.preurl.set(`/run/${this.appId}`);
         this.runService.$preurl.set(this.preurl());
+        this.editMode = true;
         this.getApp(this.appId);
         this.getStart(this.appId);
-
-        if (!this.frameless()) {
-          this.getNavis(this.appId, this.user().email);
-          this.getNaviData(this.appId, this.user().email);
-        }
-        this.editMode = true;
       } else {
         this.getAppByPath(this.getPath());
       }
@@ -223,9 +201,7 @@ export class StartComponent implements OnInit, OnDestroy {
 
     this.pageTitleService.openAnnounced$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(opened => {
-        this.sidebarActive.set(opened)
-      });
+      .subscribe(opened => this.sidebarActive.set(opened));
 
     this.router.events
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -235,6 +211,7 @@ export class StartComponent implements OnInit, OnDestroy {
         if (event instanceof NavigationStart) {
           // document.body.classList.add('vt-safe-mode');
           // this.isRouting.set(true);
+
 
           // 1. Skip animation entirely on hard refresh!
           if (this.isInitialNavigation) {
@@ -278,34 +255,8 @@ export class StartComponent implements OnInit, OnDestroy {
           }
         }
       });
-
-    // this.router.events
-    //   .pipe(
-    //     filter(event => event instanceof NavigationEnd),
-    //     takeUntilDestroyed(this.destroyRef)
-    //   )
-    //   .subscribe((event: NavigationEnd) => {
-    //     this.isPeekExpanded.set(false);
-    //     // Force the browser to drop focus from the bottom nav!
-    //     if (document.activeElement instanceof HTMLElement) {
-    //       document.activeElement.blur();
-    //     }
-    //     this.currentPath.set(event.urlAfterRedirects.split('?')[0]);
-        
-    //     if (this.router.url === '/' || this.router.url === '') {
-    //       const startPage = this.app()?.startPage || 'start';
-    //       if (this.router.url !== `/${startPage}`) {
-    //         this.router.navigate([startPage], {
-    //           relativeTo: this.route,
-    //           queryParams: this.route.snapshot.queryParams,
-    //           replaceUrl: true
-    //         });
-    //       }
-    //     }
-    //   });
   }
 
-  
   // touchStartY:number = 0;
 
   // onBottomSwipeStart(event: TouchEvent){
@@ -321,30 +272,127 @@ export class StartComponent implements OnInit, OnDestroy {
   //     panel.blur()
   //   }
   // }
+
   
   onBottomNavScroll(event: Event) {
     const target = event.target as HTMLElement;
+    // Calculate which item is currently centered
     const index = Math.round(target.scrollLeft / target.clientWidth);
     if (this.activeBottomNavIndex() !== index) {
       this.activeBottomNavIndex.set(index);
     }
   }
 
-  getStart(id: number) {
-    if (id) {
-      this.runService.getStartBadge(id, this.user().email)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe(res => {
-          this.badge.set(res);
-        });
+  // --- Unified App Initialization ---
+  private async processAppResponse(res: any, isByPath: boolean = false) {
+    this.app.set(res);
+    dayjs.locale(this.lang() === 'ms' ? 'ms-my' : 'en');
+    this.runService.$app.set(res);
+    
+    // Set Title (Fix: Now applies to both path and ID fetches)
+    this.titleService.setTitle(res.title);
+
+    const email = this.user()?.email;
+
+    if (!this.frameless()) {
+      this.getNavis(res.id, email);
+      this.getNaviData(res.id, email);
     }
+
+    if (res.layout === 'topnav') this.navToggle.set({});
+
+    if (res.once) {
+      this.runService.getRunScreen(res.once)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(screen => this.screen.set(screen));
+    }
+
+    this.runService.countUnreadNotification(res.id, email)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(badge => this.mailboxBadge.set(badge));
+
+    this.checkPush(res);
+
+    // Initial routing logic
+    let currentUrl = this.router.url.split('?')[0].replace(this.preurl(), '').replace(/\//g, '');
+    if (!currentUrl) {
+      const target = res.startPage ? [res.startPage] : ['start'];
+      this.router.navigate(target, { 
+        relativeTo: this.route, 
+        queryParams: this.route.snapshot.queryParams,
+        replaceUrl: true 
+      });
+    }
+
+    await this.initScreen(res.f);
+    this.appLoading.set(false);
   }
 
+  getAppByPath(path: string) {
+    this.appLoading.set(true);
+    this.runService.getRunAppByPath(path, { email: this.user()?.email })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => this.processAppResponse(res, true),
+        error: () => this.appLoading.set(false)
+      });
+  }
+
+  getApp(id: number) {
+    this.appLoading.set(true);
+    this.runService.getRunApp(id, { email: this.user()?.email })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res) => {
+          this.runService.getAppUserByEmail(id, { email: this.user()?.email })
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe(appUserList => this.appUserList.set(appUserList));
+          
+          this.processAppResponse(res, false);
+        },
+        error: () => this.appLoading.set(false)
+      });
+  }
+
+  getStart(id: number) {
+    if (!id) return;
+    this.runService.getStartBadge(id, this.user()?.email)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(res => this.badge.set(res));
+  }
+
+  // --- Push Notifications ---
   dismissPush() {
     localStorage.setItem("pushDismissed", "1");
     this.pushDismissed.set(true);
   }
 
+  checkPush(app: any) {
+    if (!app?.canPush) return;
+    this.swPush.subscription
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe(sub => {
+        if (sub) {
+          this.actualSub = sub;
+          this.pushService.checkPush(sub.endpoint)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe(res => this.pushSub = res);
+        }
+      });
+  }
+
+  subscribePush() {
+    this.swPush.requestSubscription({ serverPublicKey: this.VAPID_PUBLIC_KEY })
+      .then(sub => {
+        this.actualSub = sub;
+        this.pushService.subscribePush(this.user().id, sub)
+          .pipe(takeUntilDestroyed(this.destroyRef))
+          .subscribe(res => this.pushSub = res);
+      })
+      .catch(err => { this.pushSubError = { err }; console.log(err); });
+  }
+
+  // --- Navigation & Menus ---
   toggleNav(groupId: number) {
     if (this.app()?.layout === 'topnav') {
       const isCurrentlyOpen = this.navToggle()[groupId];
@@ -354,205 +402,10 @@ export class StartComponent implements OnInit, OnDestroy {
     }
   }
 
-  saveAppUser(selectedRoles) {
-    var payload = {
-      email: this.user().email,
-      groups: selectedRoles,
-      name: this.user.name,
-      autoReg: false
-    }
-    this.runService.regAppUser(this.app().id, payload)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(res => {
-        this.user.set(res.user);
-        this.userService.setUser(res.user);
-        this.runService.$user.set(res.user);
-        if (!this.frameless()) {
-          this.getNavis(this.app().id, this.user().email);
-          this.getNaviData(this.app().id, this.user().email);
-        }
-      });
-  }
-
-  checkPush(app) {
-    if (app.canPush) {
-      this.swPush.subscription
-        .pipe(
-          take(1),
-          takeUntilDestroyed(this.destroyRef)
-        )
-        .subscribe(sub => {
-          if (sub) {
-            this.actualSub = sub;
-            this.pushService.checkPush(sub.endpoint)
-              .pipe(takeUntilDestroyed(this.destroyRef))
-              .subscribe(res => this.pushSub = res)
-          }
-        })
-    }
-  }
-
-  subscribePush() {
-    this.swPush.requestSubscription({
-      serverPublicKey: this.VAPID_PUBLIC_KEY
-    })
-      .then(sub => {
-        this.actualSub = sub;
-        this.pushService.subscribePush(this.user().id, sub)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(res => this.pushSub = res);
-      })
-      .catch(err => { this.pushSubError = { err: err }; console.log(err) });
-  }
-
-  onceDone() {
-    this.runService.onceDone(this.app().id, this.user().email, true)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: res => {
-          this.user.set(res);
-          this.userService.setUser(res);
-          this.runService.$user.set(res);
-        },
-        error: err => {
-          this.user().once = true;
-          this.userService.setUser(this.user);
-        }
-      })
-  }
-
-  logout() {
-    this.userService.logout();
-  }
-
-  getPath = getPath;
-
-  hideSb() {
-    setTimeout(() => { this.sidebarActive.set(false) }, 0)
-  }
-  
-  getAppByPath(path) {
-    this.appLoading.set(true);
-    this.runService.getRunAppByPath(path, { email: this.user().email })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: async (res) => {
-          this.app.set(res);
-          const currentLang = this.lang() === 'ms' ? 'ms-my' : 'en';
-          dayjs.locale(currentLang);
-          this.runService.$app.set(res);
-          if (!this.frameless()) {
-            this.getNavis(res.id, this.user().email);
-            this.getNaviData(res.id, this.user().email);
-            this.getStart(res.id);
-          }
-          if (res.layout == 'topnav') {
-            this.navToggle.set({});
-          }
-          this.titleService.setTitle(res.title);
-          if (res.once) {
-            this.runService.getRunScreen(res.once)
-              .pipe(takeUntilDestroyed(this.destroyRef))
-              .subscribe(screen => this.screen.set(screen));
-          }
-
-          this.appUrl = location.protocol + '//' + res.appPath + "." + domainBase;
-
-          let url = this.router.url.split('?')[0].replace('/', ''); 
-          if (!url) {
-            if (res.startPage) {
-              this.router.navigate([res.startPage], 
-                { 
-                  relativeTo: this.route, 
-                  queryParams: this.route.snapshot.queryParams,
-                  replaceUrl: true
-                });
-            } else {
-              this.router.navigate(['start'], { 
-                relativeTo: this.route,
-                replaceUrl: true });
-            }
-          }
-
-          this.runService.countUnreadNotification(this.app().id, this.user().email)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe(res => {
-              this.mailboxBadge.set(res);
-            });
-
-          this.checkPush(res);
-          await this.initScreen(res.f);
-          this.appLoading.set(false);
-        },
-        error: (err) => {
-          this.appLoading.set(false);
-        }
-      });
-  }
-
-  getApp(id) {
-    this.appLoading.set(true);
-    this.runService.getRunApp(id, { email: this.user().email })
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: async (res) => {
-          this.app.set(res);
-          const currentLang = this.lang() === 'ms' ? 'ms-my' : 'en';
-          dayjs.locale(currentLang);
-          this.runService.$app.set(res);
-
-          this.runService.getAppUserByEmail(id, { email: this.user().email })
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe(appUserList => {
-              this.appUserList.set(appUserList);
-            });
-
-          if (res.layout == 'topnav') {
-            this.navToggle.set({});
-          }
-          if (res.once) {
-            this.runService.getRunScreen(res.once)
-              .pipe(takeUntilDestroyed(this.destroyRef))
-              .subscribe(screen => this.screen.set(screen));
-          }
-          this.checkPush(res);
-          await this.initScreen(res.f);
-          this.appLoading.set(false);
-
-          let url = this.router.url.split('?')[0]
-            .replace(this.preurl(), '')
-            .replace('/', '');
-
-          if (!url) {
-            if (res.startPage) {
-              this.router.navigate([res.startPage], { 
-                relativeTo: this.route, 
-                queryParams: this.route.snapshot.queryParams,
-                replaceUrl: true
-              });
-            } else {
-              this.router.navigate(['start'], { 
-                relativeTo: this.route,
-                replaceUrl: true 
-              });
-            }
-          }
-
-          this.runService.countUnreadNotification(this.app().id, this.user().email)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe(res => {
-              this.mailboxBadge.set(res);
-          });
-        },
-        error: (err) => this.appLoading.set(false)
-      })
-  }
-
-  getNavis(id, email) {
+  getNavis(id: number, email: string) {
     this.runService.getNavis(id, email)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(res => {
-
         // Pre-compile URLs once here!
         const context = { $this$: this._this, $user$: this.user(), $conf$: this.appConfig, $base$: this.base, $baseUrl$: this.baseUrl(), $baseApi$: this.baseApi };
         
@@ -567,45 +420,138 @@ export class StartComponent implements OnInit, OnDestroy {
         this.navis.set(res);
         this.runService.$navis.set(res);
         this.runPre();
-        var naviObj = {}
+        
+        const naviObj: any = {};
         res.forEach(n => {
           n.items.forEach(i => {
             if (!naviObj[i.type]) naviObj[i.type] = {};
             naviObj[i.type][i.screenId] = this.preItem()[i.id];
-          })
-        })
+          });
+        });
         this.runService.$naviPerm.set(naviObj);
-      })
+      });
   }
 
-  getNaviData(id, email) {
+  getNaviData(id: number, email: string) {
     this.runService.getNaviData(id, email)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(res => {
         this.naviData.set(res);
         this.runService.$naviData.set(res);
         this.runPre();
-      })
+      });
   }
 
-  toggleDark() {
-    this.darkMode.set(!this.darkMode);
+  hideSb() { setTimeout(() => this.sidebarActive.set(false), 0); }
+  
+  toggleDark() { this.darkMode.set(!this.darkMode()); }
+
+  // --- User Management ---
+  saveAppUser(selectedRoles: any) {
+    const payload = {
+      email: this.user()?.email,
+      groups: selectedRoles,
+      name: this.user()?.name, // Fix: Use signal value correctly
+      autoReg: false
+    };
+    
+    this.runService.regAppUser(this.app().id, payload)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(res => {
+        this.user.set(res.user);
+        this.userService.setUser(res.user);
+        this.runService.$user.set(res.user);
+        
+        if (!this.frameless()) {
+          this.getNavis(this.app().id, this.user().email);
+          this.getNaviData(this.app().id, this.user().email);
+        }
+      });
   }
 
-  preCheck(f) {
+  onceDone() {
+    this.runService.onceDone(this.app().id, this.user()?.email, true)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: res => {
+          this.user.set(res);
+          this.userService.setUser(res);
+          this.runService.$user.set(res);
+        },
+        error: () => {
+          this.user.update(u => ({ ...u, once: true }));
+          this.userService.setUser(this.user());
+        }
+      });
+  }
+
+  logout() { this.userService.logout(); }
+
+  // --- Utilities & Expressions ---
+  getPath() {
+    return getPath();
+  }
+
+  designUrl = computed(() => {
+    const split = location.hash.split('/');
+    const appId = split[2]?.replace(/\D/g, '');
+    if (!appId) return { url: '', query: undefined };
+
+    const type = split[3];
+    const id = split[4];
+
+    if (type) {
+      if (['form', 'dataset', 'dashboard', 'screen'].includes(type)) return { url: `/design/${appId}/ui/${type}`, query: { id } };
+      if (['profile', 'mailbox'].includes(type)) return { url: `/design/${appId}/`, query: undefined };
+      if (['start'].includes(type)) return { url: `/design/${appId}/ui/navi`, query: undefined };
+      if (['webui','web'].includes(type)) return { url: `/design/${appId}/lambda`, query: undefined };
+      return { url: `/design/${appId}/${type}`, query: { id } };
+    }
+    return { url: `/design/${appId}/`, query: undefined };
+  });
+
+  preCheck(f: any) {
     let res = undefined;
     try {
       if (f.pre) {
-        let pre = f.pre.trim();
-        res = this._pre(pre);
+        res = this._pre(f.pre.trim());
       }
-    } catch (e) { this.logService.log(`{start-${f?.code}-precheck}-${e.message}`) }
+    } catch (e) { this.logService.log(`{start-[${f?.title}]-precheck}-${e.message}`); }
     return !f.pre || res;
   }
+
+  // runPre(): void {
+  //   const updatedPreGroup = { ...this.preGroup() };
+  //   const updatedPreItem = { ...this.preItem() };
+    
+  //   // Fix: Preserve existing toggle state so $digest doesn't close active tabs
+  //   const updatedNavToggle = { ...this.navToggle() }; 
+  //   const isEmpty = Object.keys(updatedNavToggle).length === 0;
+  //   let firstActiveSet = !isEmpty;
+
+  //   this.navis()?.forEach((group, index) => {
+  //     updatedPreGroup[group.id] = this.preCheck(group);
+
+  //     if (!firstActiveSet && updatedPreGroup[group.id]) {
+  //       firstActiveSet = true;
+  //       updatedNavToggle[index] = true;
+  //     }
+
+  //     group.items?.forEach((item) => {
+  //       updatedPreItem[item.id] = this.preCheck(item);
+  //     });
+  //   });
+
+  //   this.preGroup.set(updatedPreGroup);
+  //   this.preItem.set(updatedPreItem);
+  //   this.navToggle.set(updatedNavToggle);
+  // }
 
   runPre(): void {
     const updatedPreGroup = { ...this.preGroup() };
     const updatedPreItem = { ...this.preItem() };
+    
+    // Preserve existing toggle state so $digest doesn't close active tabs
     const updatedNavToggle = { ...this.navToggle() }; 
     const isEmpty = Object.keys(updatedNavToggle).length === 0;
     let firstActiveSet = !isEmpty;
@@ -613,7 +559,8 @@ export class StartComponent implements OnInit, OnDestroy {
     this.navis()?.forEach((group) => {
       updatedPreGroup[group.id] = this.preCheck(group);
 
-      if (!firstActiveSet && updatedPreGroup[group.id]) { // && group.x?.type !== 'bottom'
+      // FIX: Use group.id instead of index, and ensure bottom navs don't steal the active state
+      if (!firstActiveSet && updatedPreGroup[group.id]) {  //&& group.x?.type !== 'bottom'
         firstActiveSet = true;
         updatedNavToggle[group.id] = true;
       }
@@ -628,14 +575,12 @@ export class StartComponent implements OnInit, OnDestroy {
     this.navToggle.set(updatedNavToggle);
   }
 
-  // --- DRY Caching and Context Engine ---
-
+  // --- Dynamic Eval Logic ---
   private compiledEvalCache = new Map<string, Function>();
   private preCache = new Map<string, Function>();
 
   private executeEval(code: string, bindings: Record<string, any>, cache: Map<string, Function>) {
     if (!code) return undefined;
-    
     const argNames = Object.keys(bindings);
     const cacheKey = `${argNames.join(',')}_${code}`;
     
@@ -644,7 +589,6 @@ export class StartComponent implements OnInit, OnDestroy {
       fn = new Function(...argNames, `return ${code}`);
       cache.set(cacheKey, fn);
     }
-    
     return fn(...Object.values(bindings));
   }
 
@@ -669,9 +613,7 @@ export class StartComponent implements OnInit, OnDestroy {
       ...passive,
       setTimeout: this._setTimeout,
       setInterval: this._setInterval,
-      $_: {},
-      $: {},
-      $prev$: {},
+      $_: {}, $: {}, $prev$: {},
       $http$: this.httpGet,
       $post$: this.httpPost,
       $endpoint$: this.endpointGet,
@@ -681,14 +623,11 @@ export class StartComponent implements OnInit, OnDestroy {
       $update$: this.updateField,
       $updateLookup$: this.updateLookup,
       $toast$: this.$toast$,
-      dayjs,
-      echarts: null,
+      dayjs, echarts: null,
       $live$: this.runService?.$live$(this.liveSubscription(), this.$digest$),
       $merge$: deepMerge,
       $web$: this.runService.web,
-      $go: null,
-      $pop: null,
-      $q$: this.$q,
+      $go: null, $pop: null, $q$: this.$q,
       $showNav$: this.openNav
     };
   }
@@ -703,106 +642,92 @@ export class StartComponent implements OnInit, OnDestroy {
   }
 
   _eval = async (v: string) => {
-    const bindings = this.getEvalContext(false);
-    return this.executeEval(v, bindings, this.compiledEvalCache);
+    return this.executeEval(v, this.getEvalContext(false), this.compiledEvalCache);
   }
 
-
-  compileTpl(html, data) {
-    var f = "";
+  compileTpl(html: string, data: any) {
     try {
-      f = compileTpl(html, data,'start');
+      return compileTpl(html, data, 'start');
     } catch (e) {
-      this.logService.log(`{start-compiletpl}-${e.message}`)
+      this.logService.log(`{start-compiletpl}-${e.message}`);
+      return "";
     }
-    return f;
   }
 
-  async initScreen(js) {
+  async initScreen(js: string) {
+    if (!js) return;
     let res = undefined;
-    let jsTxt = this.compileTpl(js, { $param$: this.$param$, $this$: this._this, $user$: this.user(), $conf$: this.appConfig, $base$: base, $baseUrl$: this.baseUrl(), $baseApi$: baseApi })
+    const jsTxt = this.compileTpl(js, { 
+      $param$: this.$param$, $this$: this._this, $user$: this.user(), 
+      $conf$: this.appConfig, $base$: base, $baseUrl$: this.baseUrl(), $baseApi$: baseApi 
+    });
+    
     try {
       res = await this._eval(jsTxt);
-    } catch (e) { this.logService.log(`{start-${this.app().title}-initNavi}-${e.message}`) }
+    } catch (e) { 
+      this.logService.log(`{start-${this.app()?.title}-initNavi}-${e.message}`); 
+    }
     this.runPre();
     return res;
   }
 
-  httpGet = (url, callback, error) => lastValueFrom(this.runService.httpGet(url, callback, error).pipe(tap(() => this.$digest$())));
-  httpPost = (url, body, callback, error) => lastValueFrom(this.runService.httpPost(url, body, callback, error).pipe(tap(() => this.$digest$())));
-  endpointGet = (code, params, callback, error) => lastValueFrom(this.runService.endpointGet(code, this.app()?.id, params, callback, error).pipe(tap(() => this.$digest$())));
-
+  httpGet = (url: string, callback: any, error: any) => lastValueFrom(this.runService.httpGet(url, callback, error).pipe(tap(() => this.$digest$())));
+  httpPost = (url: string, body: any, callback: any, error: any) => lastValueFrom(this.runService.httpPost(url, body, callback, error).pipe(tap(() => this.$digest$())));
+  endpointGet = (code: string, params: any, callback: any, error: any) => lastValueFrom(this.runService.endpointGet(code, this.app()?.id, params, callback, error).pipe(tap(() => this.$digest$())));
 
   loadScript = loadScript;
+  $toast$ = (content: any, opt: any) => this.toastService.show(content, opt);
+  log = (log: any) => this.logService.log(JSON.stringify(log));
 
   $digest$ = () => {
     this.runService.$startTimestamp.set(Date.now());
     this.runPre();
-    this.cdr.detectChanges()
+    this.cdr.detectChanges();
   }
 
-  $toast$ = (content, opt) => this.toastService.show(content, opt);
-
-  log = (log) => this.logService.log(JSON.stringify(log));
-
-  elMap: any = {}
-  $q = (el) => {
-    if (!this.elMap[el]) {
-      this.elMap[el] = document.querySelector(el);
-    }
+  elMap: any = {};
+  $q = (el: string) => {
+    if (!this.elMap[el]) this.elMap[el] = document.querySelector(el);
     return this.elMap[el];
   }
 
-  openNav = (opened: boolean) => {
-    this.pageTitleService.open(opened);
+  openNav = (opened: boolean) => this.pageTitleService.open(opened);
+
+  updateField = (entryId: number, value: any, callback: any, error: any) => {
+    return lastValueFrom(this.entryService.updateField(entryId, value, this.appId).pipe(
+      tap({ next: callback, error }),
+      tap(() => this.runService.$startTimestamp.set(Date.now())), 
+      first()
+    ));
   }
 
-
-  updateField = (entryId, value, callback, error) => {
-    return lastValueFrom(this.entryService.updateField(entryId, value, this.appId)
-      .pipe(
-        tap({ next: callback, error: error }),
-        tap(() => {
-          this.runService.$startTimestamp.set(Date.now())
-        }), first()
-      ));
-  }
-
-  updateLookup = (entryId, value, callback, error) => {
-    return lastValueFrom(this.entryService.updateLookup(entryId, value, this.appId)
-      .pipe(
-        tap({ next: callback, error: error }),
-        tap(() => {
-          this.runService.$startTimestamp.set(Date.now())
-        }), first()
-      ));
+  updateLookup = (entryId: number, value: any, callback: any, error: any) => {
+    return lastValueFrom(this.entryService.updateLookup(entryId, value, this.appId).pipe(
+      tap({ next: callback, error }),
+      tap(() => this.runService.$startTimestamp.set(Date.now())), 
+      first()
+    ));
   }
 
   timeoutList: any[] = [];
-  _setTimeout = (functionRef, delay, ...param) => {
-    let timeoutId = setTimeout(() => {
-      functionRef();
-      this.$digest$();
-    }, delay, ...param)
+  _setTimeout = (functionRef: Function, delay: number, ...param: any[]) => {
+    const timeoutId = setTimeout(() => { functionRef(); this.$digest$(); }, delay, ...param);
     this.timeoutList.push(timeoutId);
   }
 
   intervalList: any[] = [];
-  _setInterval = (functionRef, delay, ...param) => {
-    let intervalId = setInterval(() => {
-      functionRef();
-      this.$digest$();
-    }, delay, ...param)
+  _setInterval = (functionRef: Function, delay: number, ...param: any[]) => {
+    const intervalId = setInterval(() => { functionRef(); this.$digest$(); }, delay, ...param);
     this.intervalList.push(intervalId);
   }
 
-  
-  // --- Cookie Management Methods ---
+  dismissAllModal() { this.modalService.dismissAll(''); }
+
+  // --- Cookies ---
   private getCookie(name: string): string | null {
     const value = `; ${document.cookie}`;
     const parts = value.split(`; ${name}=`);
-    if (parts.length === 2) return parts.pop()?.split(';').shift() || null;
-    return null;
+    return parts.length === 2 ? parts.pop()?.split(';').shift() || null : null;
   }
 
   private setCookie(name: string, value: string, days: number) {
@@ -825,23 +750,18 @@ export class StartComponent implements OnInit, OnDestroy {
     this.cookieConsentStatus.set(true);
   }
 
-  dismissCookies() {
-    this.cookieConsentStatus.set(true); 
-  }
-
-  dismissAllModal() {
-    this.modalService.dismissAll('');
-  }
+  dismissCookies() { this.cookieConsentStatus.set(true); }
 
   ngOnDestroy() {
-    Object.keys(this.liveSubscription()).forEach(key => this.liveSubscription()[key].unsubscribe());
-    this.intervalList.forEach(i => clearInterval(i));
-    this.timeoutList.forEach(i => clearTimeout(i));
-
+    Object.values(this.liveSubscription()).forEach(sub => sub.unsubscribe());
+    this.intervalList.forEach(clearInterval);
+    this.timeoutList.forEach(clearTimeout);
     this.runService.appConfig = {};
+    // Global cleanup
     const confDeleted = Reflect.deleteProperty(window, '_conf');
     const thisStartDeleted = Reflect.deleteProperty(window, '_this_start');
 
+    // Fallback if browser/scope constraints prevent property deletion
     if (!confDeleted) (window as any)._conf = undefined;
     if (!thisStartDeleted) (window as any)._this_start = undefined;
 

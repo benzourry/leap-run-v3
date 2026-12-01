@@ -136,6 +136,30 @@ export class UserService {
     return this.getAuth()?.accessToken || null;
   }
 
+  getActualUser(): ({ email?: string } & Record<string, unknown>) | null {
+    const storedUser = localStorage.getItem('user');
+    if (!storedUser) {
+      return null;
+    }
+
+    try {
+      const user: unknown = JSON.parse(atobUTF(storedUser, null));
+      if (typeof user !== 'object' || user === null || Array.isArray(user)) {
+        throw new Error('Stored user is not an object');
+      }
+      if ('email' in user) {
+        if (typeof user.email !== 'string') {
+          throw new Error('Stored user email is not a string');
+        }
+        return { ...user, email: user.email };
+      }
+      return { ...user };
+    } catch (error) {
+      console.warn('Failed to read the stored user', error);
+      return null;
+    }
+  }
+
   getAuth() {
     const authStr = localStorage.getItem("auth");
 

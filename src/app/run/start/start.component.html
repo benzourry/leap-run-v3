@@ -20,11 +20,11 @@
   @if (app()?.canPush && !pushSub && !pushDismissed()) {
     <div class="print-hide" style="background:grey;padding:0.5em; color: white; font-size: .9em;">
       <div class="float-start p-1" style="padding:0.4em">
-          {{lang() == 'ms' ? 'Terima Pemberitahuan' : 'Subscribe to Notification'}}
+        {{lang() == 'ms' ? 'Terima Pemberitahuan' : 'Subscribe to Notification'}}
       </div>
       <button type="button" class="btn btn-sm btn-light ms-1 float-end px-2" (click)="dismissPush()">✕</button>
       <button type="button" class="btn btn-sm btn-light float-end px-2" (click)="subscribePush()">
-          {{lang() == 'ms' ? 'Terima' : 'Subscribe'}}
+        {{lang() == 'ms' ? 'Terima' : 'Subscribe'}}
       </button>
       <div class="clearfix"></div>
     </div>
@@ -34,6 +34,13 @@
     <div class="print-hide" style="background:grey;padding:0.5em; color: white; font-size: .9em;">
       <div class="p-1" style="padding:0.4em">{{pushSubError.err}}</div>
     </div>
+  }
+
+  @if (isDev() && editMode) {
+    <a class="edit-mode btn btn-round btn-sm btn-success m-2" [routerLink]="designUrl().url"
+      [queryParams]="designUrl().query"  (click)="dismissAllModal()">
+      <fa-icon [icon]="['fas','pencil-alt']" [fixedWidth]="true"></fa-icon>
+    </a>
   }
 
   @if (app()?.reg && user()?.status !== 'approved') {
@@ -59,25 +66,39 @@
   } @else {
     
     @if (!maintenance()) {
-      
+    
       @if (app()?.once && !user()?.once && screen()?.id) {
         <div class="nomod">
           <page-title>
-            <h4 class="m-0" [innerHtml]="screen().title">{{screen().title}}</h4>
+            <h4 class="m-0" [innerHtml]="screen().title"></h4>
             @if (screen().description) {
-              <div class="mt-1" [innerHtml]="screen().description">{{screen().description}}</div>
+              <div class="mt-1" [innerHtml]="screen().description"></div>
             }
           </page-title>
           <div class="single-pane section-to-print" style="padding-bottom: 5em;">
+            @let data = screen()?.data;
+            @let tplContext = {
+              $param$: $param$,
+              $this$: _this,
+              $user$: user(),
+              $conf$: appConfig,
+              $base$: base,
+              $baseUrl$: baseUrl(),
+              $baseApi$: baseApi,
+              $showNav$: openNav
+            };
+
             <div class="centered fix-gutter" [class.limit-width]="!screen()?.wide">
-              @if (screen()?.data?.pretext) {
-                <div [innerHtml]="compileTpl(screen()?.data?.pretext, {$param$:$param$,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base, $baseUrl$:baseUrl(), $baseApi$:baseApi, $showNav$:openNav})|safe:'html'"></div>
+              @if (data?.pretext) {
+                <div [innerHtml]="compileTpl(data.pretext, tplContext) | safe:'html'"></div>
               }
-              <div [ngClass]="screen()?.data?.parentclass"
-                [innerHtml]="compileTpl(screen()?.data?.content, {$param$:$param$,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base, $baseUrl$:baseUrl(), $baseApi$:baseApi, $showNav$:openNav})|safe:'html'">
+              
+              <div [ngClass]="data?.parentclass" 
+                  [innerHtml]="compileTpl(data?.content, tplContext) | safe:'html'">
               </div>
-              @if (screen()?.data?.posttext) {
-                <div [innerHtml]="compileTpl(screen()?.data?.posttext, {$param$:$param$,$this$:_this,$user$:user(), $conf$:appConfig,$base$:base, $baseUrl$:baseUrl(), $baseApi$:baseApi, $showNav$:openNav})|safe:'html'"></div>
+              
+              @if (data?.posttext) {
+                <div [innerHtml]="compileTpl(data.posttext, tplContext) | safe:'html'"></div>
               }
             </div>
           </div>
@@ -98,12 +119,16 @@
           @if (navis().length > 0) {
             <div class="app-nav" [ngStyle]="{'background-color':app()?.theme}" [style]="app()?.x?.menuCss" [class.dark-mode-nav]="darkMode()">
               
+              
+
               <div class="app-info p-3">
                 <div class="app-title position-relative">
                   
                   <a class="text-white text-decoration-none" routerLink="{{preurl()}}/{{startPage()}}">
                     <h4 class="mb-0 pe-4">{{app()?.title}}</h4>
                   </a>
+
+                  
                   
                   @if (app()?.x.mailbox){
                     <a class="text-white position-absolute top-0 end-0 mt-1" [class.disabled]="!mailboxBadge()" 
@@ -128,8 +153,8 @@
                   <div class="clearfix"></div>
                 </a>
               </div>
-              
               <div class="app-menu position-relative">
+                <!-- OPTIMIZATION 1: Loop only through sideNavGroups -->
                 @for (group of navis(); track group.id) {
                   @if (preGroup()[group.id]) {
                     <div class="menu" [class.sidebar-bottom-menu]="group.x?.type === 'bottom'">
@@ -144,18 +169,16 @@
                         @for (item of group.items; track item.id) {
                           @let naviDataItem = naviData()?.[item.type + '-' + item.screenId];
                           
-                          @if ((naviDataItem || ['external','internal','user', 'lambda','start','profile'].includes(item.type)) && preItem()[item.id]) {
+                          @if ((naviDataItem || ['external','internal','user', 'lambda', 'start', 'profile'].includes(item.type)) && preItem()[item.id]) {
                             <div>
-                              
                               @if (['external', 'internal'].includes(item.type)) {
                                 <!-- <a [href]="compileTpl(item.url, {$this$:_this,$user$:user(), $conf$:appConfig,$base$:base, $baseUrl$:baseUrl(), $baseApi$:baseApi})" -->
                                 <a [href]="item.compiledUrl"
-                                     [target]="item.type === 'external' ? '_blank' : ''">
+                                  [target]="item.type === 'external' ? '_blank' : ''">
                                   <fa-icon [icon]="item.icon|iconSplit" [fixedWidth]="true"></fa-icon>
                                   <div class="menu-text">{{item.title}}</div>
                                 </a>
                               } @else {
-                                
                                 @let linkPath = 
                                   item.type === 'form' ? preurl() + '/form/' + item.screenId + '/add' :
                                   item.type === 'form-single' ? preurl() + '/form/' + item.screenId + '/edit-single' :
@@ -164,20 +187,20 @@
                                   item.type === 'profile' ? preurl() + '/profile' :
                                   item.type === 'lambda' ? preurl() + '/webui/' + item.url :
                                   preurl() + '/' + item.type + '/' + (item.screenId ?? '');
-                                
+                                  
                                 @let isExactMatch = ['dataset', 'dashboard', 'lookup', 'screen', 'user'].includes(item.type);
 
                                 <a [routerLink]="linkPath"
-                                     [skipLocationChange]="item.x?.slc"
-                                     [routerLinkActiveOptions]="{ exact: isExactMatch }"
-                                     [class.disabled]="offline() || naviDataItem?.inactive"
-                                     (click)="hideSb()" 
-                                     routerLinkActive="active"
-                                     class="position-relative" 
-                                     style="padding-right: 42px;">
+                                  [skipLocationChange]="item.x?.slc"
+                                  [routerLinkActiveOptions]="{ exact: isExactMatch }"
+                                  [class.disabled]="offline() || naviDataItem?.inactive"
+                                  (click)="hideSb()" 
+                                  routerLinkActive="active"
+                                  class="position-relative" 
+                                  style="padding-right: 42px;">
                                   <fa-icon [icon]="item.icon|iconSplit" [fixedWidth]="true"></fa-icon>
-                                  <div class="menu-text">{{item.title}}</div>                                   
-                                  
+                                  <div class="menu-text">{{item.title}}</div>
+
                                   @if (badge()[item.type + '_' + item.screenId]!==undefined && item.x?.menuBadge) {
                                     <span class="badge position-absolute fw-bold">
                                       {{ badge()[item.type + '_' + item.screenId] }}
@@ -198,7 +221,6 @@
               <div class="dark-mode-toggle" style="height:50px; overflow:hidden; text-align:right;padding:15px;">
                 <app-theme-toggle [lang]="lang()"></app-theme-toggle>
               </div>
-
             </div>
 
             <!-- PINNED BOTTOM NAVIGATION -->
@@ -209,7 +231,7 @@
 
                 <!-- Pinned Bottom Sheet Panel -->
                 <div class="bottom-nav-panel d-flex flex-column border-bottom-0 pe-auto" tabindex="0">
-                  <!-- #bottomNavPanel (touchstart)="onBottomSwipeStart($event)" (touchend)="onBottomSwipeEnd($event,bottomNavPanel)"> -->
+                 <!-- #bottomNavPanel (touchstart)="onBottomSwipeStart($event)" (touchend)="onBottomSwipeEnd($event,bottomNavPanel)"> -->
                   
                   <!-- UX Optimization: Visual peek handle -->
                   <div class="bottom-nav-drag-handle mx-auto mt-2 mb-1"></div>
@@ -222,7 +244,7 @@
                           <div class="bottom-nav-group d-flex gap-2 w-100 overflow-x-auto px-4 pt-3 mt-auto">
                           @for (item of group.items; track item.id) {
                             @let naviDataItem = naviData()?.[item.type + '-' + item.screenId];
-                            @if ((naviDataItem || ['external','internal','user', 'lambda', 'start','profile'].includes(item.type)) && preItem()[item.id]) {
+                            @if ((naviDataItem || ['external','internal','user', 'lambda', 'start', 'profile'].includes(item.type)) && preItem()[item.id]) {
                               
                               @if (['external', 'internal'].includes(item.type)) {
                                 <!-- <a [href]="compileTpl(item.url, {$this$:_this,$user$:user(), $conf$:appConfig,$base$:base, $baseUrl$:baseUrl(), $baseApi$:baseApi})" -->
@@ -306,6 +328,7 @@
 
             }
             <!-- END PINNED BOTTOM NAVIGATION -->
+
           }
           
           <div class="offcanvas-overlay" (click)="sidebarActive.set(false)">
@@ -313,7 +336,7 @@
           </div>
           
           <div id="_viewport" class="content"
-           [class.dark-mode]="darkMode()"            
+           [class.dark-mode]="darkMode()" 
            [class.is-routing]="isRouting()"
            (click)="app()?.layout === 'sidemenu' || navToggle.set({})">
             <router-outlet></router-outlet>
@@ -322,22 +345,8 @@
       }
     } @else {
       <div class="d-flex justify-content-center align-items-center flex-column wrapper m-a p-3">
-        @if (!app()?.logo) {
-          <img id="img-logo" class="mb-3" src="assets/icons/logo.svg" width="150" />
-        } @else {
-          <img id="img-logo" class="mb-3" [src]="baseApi + '/app/logo/' + app()?.logo" style="max-width:240px" />
-        }
-        <div class="wrapper-in text-center">
-          @if (!app()?.live) {
-            <div class="text-secondary text-center my-3">
-              <h4><fa-icon [icon]="['fas','exclamation-triangle']" [fixedWidth]="true"></fa-icon> {{app()?.title}} is currently under maintenance.</h4>
-            </div>
-          } @else {
-            <div class="text-secondary text-center my-3">
-              <h4><fa-icon [icon]="['fas','exclamation-triangle']" [fixedWidth]="true"></fa-icon> {{app()?.title}} is live at</h4>
-              <a class="btn btn-primary mt-3" [href]="appUrl">{{appUrl}}</a>
-            </div>
-          }
+        <div class="text-center text-secondary mt-5">
+          <h4>{{lang() == 'ms' ? 'Aplikasi ini sedang diselenggara' : 'This app is under maintenance'}}</h4>
         </div>
       </div>
     }  
