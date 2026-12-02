@@ -1,39 +1,96 @@
-import { HttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
+import { base, OAUTH } from '../constant.service';
 import { btoaUTF } from '../utils';
 import { UserService } from './user.service';
 
-describe('UserService actual user', () => {
+describe('UserService cookie sessions', () => {
+  let http: HttpTestingController;
   let service: UserService;
-  let storedUser: string | null;
 
   beforeEach(() => {
-    storedUser = null;
-    spyOn(localStorage, 'getItem').and.callFake(key => key === 'user' ? storedUser : null);
+    localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [
-        UserService,
-        { provide: Router, useValue: {} },
-        { provide: HttpClient, useValue: {} }
-      ]
+      providers: [UserService, provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
     });
+    http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(UserService);
   });
 
-  it('returns the authenticated user stored by the runtime', () => {
-    storedUser = btoaUTF(JSON.stringify({ email: 'test@example.com', name: 'Test' }));
-    expect(service.getActualUser()).toEqual({ email: 'test@example.com', name: 'Test' });
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
   });
 
-  it('returns null when no user is stored', () => {
-    expect(service.getActualUser()).toBeNull();
+  it('restores a cookie session and keeps its token and profile in memory', () => {
+    localStorage.setItem('auth', btoaUTF(JSON.stringify({ accessToken: 'stale' })));
+    localStorage.setItem('user', 'old-profile');
+    let restored = false;
+    service.restoreSession().subscribe(result => restored = result);
+
+    const request = http.expectOne(`${base}/auth/session`);
+    expect(request.request.withCredentials).toBeTrue();
+    request.flush({ accessToken: 'cookie-token' });
+
+    expect(restored).toBeTrue();
+    expect(service.getToken()).toBe('cookie-token');
+    expect(localStorage.getItem('auth')).toBeNull();
+    expect(localStorage.getItem('user')).toBeNull();
+    service.getUser().subscribe();
+    const profile = http.expectOne(OAUTH.USER_URI);
+    expect(profile.request.withCredentials).toBeTrue();
+    profile.flush({ email: 'test@example.com' });
+    expect(service.getActualUser()?.email).toBe('test@example.com');
+    expect(localStorage.getItem('user')).toBeNull();
   });
 
-  it('reports corrupt stored user data', () => {
-    storedUser = 'not-valid-base64';
-    const warning = spyOn(console, 'warn');
+  it('migrates a legacy token only when no cookie session exists', () => {
+    localStorage.setItem('auth', btoaUTF(JSON.stringify({ accessToken: 'legacy-token' })));
+    let restored = false;
+    service.restoreSession().subscribe(result => restored = result);
+
+    http.expectOne(`${base}/auth/session`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    const migration = http.expectOne(`${base}/auth/session`);
+    expect(migration.request.method).toBe('POST');
+    expect(migration.request.body).toEqual({ accessToken: 'legacy-token' });
+    expect(localStorage.getItem('auth')).not.toBeNull();
+    migration.flush({ accessToken: 'legacy-token' });
+    expect(restored).toBeTrue();
+    expect(service.getToken()).toBe('legacy-token');
+    expect(localStorage.getItem('auth')).toBeNull();
+  });
+
+  it('retains the legacy token when migration fails due to a server error', () => {
+    const stored = btoaUTF(JSON.stringify({ accessToken: 'legacy-token' }));
+    localStorage.setItem('auth', stored);
+    let status: number | undefined;
+    service.restoreSession().subscribe({ error: error => status = error.status });
+    http.expectOne(`${base}/auth/session`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne(`${base}/auth/session`).flush(null, { status: 500, statusText: 'Server error' });
+    expect(status).toBe(500);
+    expect(localStorage.getItem('auth')).toBe(stored);
+  });
+
+  it('removes a rejected legacy credential and reports no session', () => {
+    localStorage.setItem('auth', btoaUTF(JSON.stringify({ accessToken: 'expired-token' })));
+    let restored = true;
+    service.restoreSession().subscribe(result => restored = result);
+    http.expectOne(`${base}/auth/session`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    http.expectOne(`${base}/auth/session`).flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(restored).toBeFalse();
+    expect(localStorage.getItem('auth')).toBeNull();
+  });
+
+  it('clears the cookie using a credentialed logout request', () => {
+    service.setAuth({ accessToken: 'token' });
+    service.setUser({ email: 'test@example.com' });
+    service.clearSession().subscribe();
+    const request = http.expectOne(`${base}/oauth2/logout`);
+    expect(request.request.withCredentials).toBeTrue();
+    request.flush(null);
+    expect(service.isLoggedIn()).toBeFalse();
     expect(service.getActualUser()).toBeNull();
-    expect(warning).toHaveBeenCalled();
   });
 });

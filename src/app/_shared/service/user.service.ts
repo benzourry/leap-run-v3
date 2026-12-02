@@ -1,197 +1,198 @@
 // Copyright (C) 2018 Razif Baital
-// 
+//
 // This file is part of LEAP.
-// 
+//
 // LEAP is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 2 of the License, or
 // (at your option) any later version.
-// 
+//
 // LEAP is distributed in the hope that it will be useful,
 // but WITHOUT ANY WARRANTY; without even the implied warranty of
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU General Public License for more details.
-// 
+//
 // You should have received a copy of the GNU General Public License
 // along with LEAP.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Injectable } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { HttpClient } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
+import { catchError, finalize, first, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import { base, OAUTH } from '../constant.service';
-import { first, tap } from 'rxjs/operators';
-import { atobUTF, btoaUTF } from '../utils';
-// declare let OAUTH: any;
-// import { NgxPermissionsService } from 'ngx-permissions';
+import { atobUTF } from '../utils';
 
-@Injectable({
-  providedIn: 'root'
-})
+export interface RuntimeAuth {
+  accessToken?: string;
+  apiKey?: string;
+}
+
+@Injectable({ providedIn: 'root' })
 export class UserService {
+  private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
+  private readonly auth = signal<RuntimeAuth | null>(null);
+  private readonly actualUser = signal<({ email?: string } & Record<string, unknown>) | null>(null);
+  private restoreRequest: Observable<boolean> | null = null;
 
-  user: Observable<any>;
-
+  user: Observable<any> = of(null);
   base = base;
 
-  constructor(private router: Router,
-    private http: HttpClient) { }
-
-
-  public isLoggedIn(): boolean {
-    return !!localStorage.getItem("auth");
+  isLoggedIn(): boolean {
+    return this.auth() !== null;
   }
 
   login(cred: any) {
-    return this.http.post<any>(`${this.base}/auth/login`, cred);
+    return this.http.post<RuntimeAuth>(`${base}/auth/login`, cred, { withCredentials: true });
   }
 
   register(cred: any) {
-    return this.http.post<any>(`${this.base}/auth/signup`, cred);
+    return this.http.post<any>(`${base}/auth/signup`, cred);
   }
 
   changePwd(cred: any) {
-    return this.http.post<any>(`${this.base}/auth/changepwd`, cred);
+    return this.http.post<any>(`${base}/auth/changepwd`, cred);
   }
 
   resetPwd(email: string, appId: number) {
-    return this.http.post<any>(`${this.base}/auth/resetpwd?email=${email}&appId=${appId}`, {});
+    return this.http.post<any>(`${base}/auth/resetpwd?email=${email}&appId=${appId}`, {});
   }
 
-  setUser(user) {
-    window.localStorage.setItem("user", btoaUTF(JSON.stringify(user), null));
+  setUser(user: any) {
+    this.actualUser.set(user);
+    this.user = of(user);
   }
 
-  // getUser(): Observable<any> {
-  //   // let rt: Observable<any>;
-  //   let server = localStorage.getItem('server');
+  setAuth(auth: RuntimeAuth) {
+    this.auth.set(auth);
+    localStorage.removeItem('auth');
+  }
 
-  //   if (localStorage.getItem("user")) {
-  //     var access_token = this.getToken();
-  //     this.user = of(JSON.parse(localStorage.getItem("user")));
-  //     this.http.get<any>(OAUTH.USER_URI + "?access_token=" + access_token)
-  //     .subscribe(res => {
-  //       window.localStorage.setItem("user", JSON.stringify(res));
-  //       this.user = of(res);
-  //     }, err => {
-  //       window.location.href = OAUTH.AUTH_URI + "/" + server + "?redirect_uri=" + OAUTH.CALLBACK;
-  //     });
-  //   } else {
+  getAuth(): RuntimeAuth | null {
+    return this.auth();
+  }
 
-  //     if (!localStorage.getItem("auth")) {
-  //       this.router.navigate(['/login']);
-  //       window.location.href = OAUTH.AUTH_URI + "/" + server + "?redirect_uri=" + OAUTH.CALLBACK;
-  //       // location.href = OAUTH[server].AUTH_URI+"?client_id=" + OAUTH[server].CLIENT_ID + "&response_type=token&scope="+OAUTH[server].SCOPE+"&redirect_uri="+OAUTH.CALLBACK;
-  //     } else {
-  //       // this.router.navigate(['/login']);
-  //       var access_token = this.getToken();
-  //       // // $http.defaults.headers.common['Authorization'] = 'Bearer '+ this.getToken();
-  //       if (!this.user) {
-  //         this.http.get<any>(OAUTH.USER_URI + "?access_token=" + access_token)
-  //           .subscribe(res => {
-  //             window.localStorage.setItem("user", JSON.stringify(res));
-  //             this.user = of(res);
-  //           }, err => {
-  //             window.location.href = OAUTH.AUTH_URI + "/" + server + "?redirect_uri=" + OAUTH.CALLBACK;
-  //           });
-  //       }
-  //     }
-  //   }
-  //   return this.user;
-  // }
+  getToken(): string | null {
+    return this.auth()?.accessToken || null;
+  }
 
-  getUser(): Observable<any> {
-    const server = localStorage.getItem('server');
-    var keyType, keyValue;
-    var auth = this.getAuth();
-    if (auth.accessToken) {
-      keyType = "access_token";
-      keyValue = auth.accessToken;
-    } else {
-      keyType = "api_key";
-      keyValue = auth.apiKey;
+  getActualUser(): ({ email?: string } & Record<string, unknown>) | null {
+    return this.actualUser();
+  }
+
+  restoreSession(): Observable<boolean> {
+    if (this.isLoggedIn()) {
+      return of(true);
     }
-    return this.http.get<any>(`${OAUTH.USER_URI}?${keyType}=${keyValue}`).pipe(
-      tap({
-        next: (res) => {
-          window.localStorage.setItem('user', btoaUTF(JSON.stringify(res), null));
-          this.user = of(res);
-          // window.localStorage.removeItem('userexp');
-        },
-        error: () => {
-          if (server) {
-            // if ada server info
-            window.location.href = `${OAUTH.AUTH_URI}/${server}?redirect_uri=${OAUTH.CALLBACK}`;
-          } else {
-            // else redirect to login
-            this.router.navigate(['/login']);
-          }
+    if (!this.restoreRequest) {
+      localStorage.removeItem('user');
+      localStorage.removeItem('creator');
+      this.restoreRequest = this.readCookieSession().pipe(
+        switchMap(restored => restored ? of(true) : this.migrateLegacySession()),
+        finalize(() => this.restoreRequest = null),
+        shareReplay(1)
+      );
+    }
+    return this.restoreRequest;
+  }
+
+  private migrateLegacySession(): Observable<boolean> {
+    const stored = localStorage.getItem('auth');
+    if (!stored) {
+      return of(false);
+    }
+
+    let credential: RuntimeAuth;
+    try {
+      credential = JSON.parse(atobUTF(stored, null));
+    } catch {
+      try {
+        credential = JSON.parse(stored);
+      } catch (error) {
+        console.warn('Discarding invalid saved authentication state', error);
+        localStorage.removeItem('auth');
+        return of(false);
+      }
+    }
+    if (!credential?.accessToken && !credential?.apiKey) {
+      console.warn('Discarding invalid saved authentication state');
+      localStorage.removeItem('auth');
+      return of(false);
+    }
+    return this.establishSession(credential).pipe(
+      tap(() => localStorage.removeItem('auth')),
+      map(() => true),
+      catchError(error => {
+        if (error.status === 401) {
+          localStorage.removeItem('auth');
+          return of(false);
         }
-      }),
+        return throwError(() => error);
+      })
+    );
+  }
+
+  private readCookieSession(): Observable<boolean> {
+    return this.http.get<RuntimeAuth>(`${base}/auth/session`, { withCredentials: true }).pipe(
+      tap(auth => this.setAuth(auth)),
+      map(() => true),
+      catchError(error => error.status === 401 ? of(false) : throwError(() => error))
+    );
+  }
+
+  establishSession(credentials: RuntimeAuth): Observable<RuntimeAuth> {
+    return this.http.post<RuntimeAuth>(`${base}/auth/session`, credentials, { withCredentials: true }).pipe(
+      tap(auth => this.setAuth(auth))
+    );
+  }
+
+  exchangeProviderToken(accessToken: string, provider: string, appId: string, appPath: string) {
+    const params = new HttpParams().set('appId', appId).set('appPath', appPath);
+    return this.http.post<{ auth: RuntimeAuth; user: any }>(
+      OAUTH.TOKEN_GET, { accessToken, provider }, { params, withCredentials: true }
+    );
+  }
+
+  getUser(appId?: string, appPath?: string): Observable<any> {
+    let params = new HttpParams();
+    if (appId) {
+      params = params.set('appId', appId);
+    }
+    if (appPath) {
+      params = params.set('appPath', appPath);
+    }
+    return this.http.get<any>(OAUTH.USER_URI, { params, withCredentials: true }).pipe(
+      tap(user => this.setUser(user)),
       first()
     );
   }
 
-  getToken() {
-    return this.getAuth()?.accessToken || null;
-  }
-
-  getActualUser(): ({ email?: string } & Record<string, unknown>) | null {
-    const storedUser = localStorage.getItem('user');
-    if (!storedUser) {
-      return null;
+  clearStorage(attr: string) {
+    const attributes = attr.split(',').map(value => value.trim());
+    attributes.forEach(attribute => localStorage.removeItem(attribute));
+    if (attributes.includes('auth')) {
+      this.auth.set(null);
     }
-
-    try {
-      const user: unknown = JSON.parse(atobUTF(storedUser, null));
-      if (typeof user !== 'object' || user === null || Array.isArray(user)) {
-        throw new Error('Stored user is not an object');
-      }
-      if ('email' in user) {
-        if (typeof user.email !== 'string') {
-          throw new Error('Stored user email is not a string');
-        }
-        return { ...user, email: user.email };
-      }
-      return { ...user };
-    } catch (error) {
-      console.warn('Failed to read the stored user', error);
-      return null;
+    if (attributes.includes('user')) {
+      this.setUser(null);
     }
   }
 
-  getAuth() {
-    const authStr = localStorage.getItem("auth");
-
-    // 1. If auth exists, try to parse and return it
-    if (authStr) {
-      try {
-        return JSON.parse(atobUTF(authStr, null));
-      } catch {
-        console.warn("Auth data corrupted, forcing re-login...");
-        // Do not return null here; let it fall through to the redirect!
-      }
-    }
-
-    // 2. If auth is MISSING or CORRUPTED, redirect and stop execution
-    const server = localStorage.getItem('server') || '';
-    window.location.href = `${OAUTH.AUTH_URI}/${server}?redirect_uri=${OAUTH.CALLBACK}`;
-    
-    return null;
+  clearSession(): Observable<void> {
+    return this.http.post<void>(`${base}/oauth2/logout`, {}, { withCredentials: true }).pipe(
+      tap(() => this.clearStorage('auth,user,creator,server,pushDismissed'))
+    );
   }
 
-  public clearStorage(attr) {
-    attr.split(',').forEach(att => {
-      localStorage.removeItem(att);
-    });
-  }
-
-  public logout() {
-    this.clearStorage('auth,user,server,pushDismissed');
-
-    this.http.post(`${base}/oauth2/logout`, {}).subscribe({
+  logout() {
+    this.clearSession().subscribe({
       next: () => this.router.navigate(['/login']),
-      error: () => this.router.navigate(['/login']) // Still navigate on error
+      error: error => {
+        console.error('Unable to clear the authentication cookie', error);
+        this.clearStorage('auth,user,creator,server,pushDismissed');
+        this.router.navigate(['/login']);
+      }
     });
   }
 }

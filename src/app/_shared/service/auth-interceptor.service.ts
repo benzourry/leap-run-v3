@@ -3,7 +3,6 @@ import { Observable } from "rxjs";
 import { tap } from "rxjs/operators";
 import { Injectable } from "@angular/core";
 import { UserService } from './user.service';
-import { atobUTF } from "../utils";
 import { base, baseApi } from "../constant.service";
 import { isLocalRuntimeTesting } from "../app-identity";
 
@@ -16,50 +15,43 @@ export class AuthenticationInterceptor implements HttpInterceptor {
       return next.handle(req);
     }
     
-    const isInternalApi = req.url.indexOf(base) > -1;
+    const apiUrl = new URL(base, window.location.origin);
+    const requestUrl = new URL(req.url, window.location.origin);
+    const apiPath = apiUrl.pathname.replace(/\/$/, '');
+    const isInternalApi = requestUrl.origin === apiUrl.origin
+      && (requestUrl.pathname === apiPath || requestUrl.pathname.startsWith(`${apiPath}/`));
     
-    if (isInternalApi && !req.headers.get("clear")) {
-      let authHeader = null;
-
-      // 1. ALWAYS get the standard Creator/Base token
-      if (localStorage.getItem("auth")) {
-        try {
-          const authStr = atobUTF(localStorage.getItem("auth"), null);
-          const parsedAuth = JSON.parse(authStr);
-          authHeader = parsedAuth.accessToken ? `Bearer ${parsedAuth.accessToken}` : `ApiKey ${parsedAuth.apiKey}`;
-        } catch (e) {
-          console.error("Failed to parse standard auth", e);
+    if (isInternalApi) {
+      const headersToSet: Record<string, string> = {};
+      const auth = this.userService.getAuth();
+      if (!req.headers.get("clear")) {
+        if (auth?.accessToken) {
+          headersToSet.Authorization = `Bearer ${auth.accessToken}`;
+        } else if (auth?.apiKey) {
+          headersToSet.Authorization = `ApiKey ${auth.apiKey}`;
         }
-      }
-
-      if (authHeader) {
-        // 2. Check if we are in the Run/Preview environment
         const currentUrl = window.location.href;
-        const isRunEnvironment = currentUrl.includes('/run/') || currentUrl.includes('/embed/');
-        
-        let headersToSet: any = { Authorization: authHeader };
-
-        // 3. If in Run Mode, attach the impersonation headers
-        if (isRunEnvironment) {
+        if (currentUrl.includes('/run/') || currentUrl.includes('/embed/')) {
           const debugAppId = localStorage.getItem("debugAppId");
-          const debugEmail = localStorage.getItem("debugEmail"); // <-- Updated to debugEmail
-          
+          const debugEmail = debugAppId
+            ? localStorage.getItem(`debugEmail-${debugAppId}`) || localStorage.getItem("debugEmail")
+            : null;
           if (debugAppId && debugEmail) {
             headersToSet['X-Impersonate-User'] = debugEmail;
             headersToSet['X-Impersonate-App'] = debugAppId;
           }
         }
-
-        // 4. Apply all headers at once
-        req = req.clone({ setHeaders: headersToSet });
       }
+      req = req.clone({ withCredentials: true, setHeaders: headersToSet });
     }
     
     return next.handle(req).pipe(
       tap({
         next: (event: HttpEvent<any>) => {}, 
         error: (err: any) => {
-          if (err instanceof HttpErrorResponse && err.status === 401 && isInternalApi) {
+          if (err instanceof HttpErrorResponse && err.status === 401 && isInternalApi
+            && !req.url.includes('/auth/session') && !req.url.includes('/auth/login')
+            && !req.url.includes('/oauth2/logout') && this.userService.isLoggedIn()) {
             
             // Protect the creator: Only trigger global logout if we are NOT in the run environment
             const currentUrl = window.location.href;

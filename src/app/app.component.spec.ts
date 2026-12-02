@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Component } from '@angular/core';
 import { PlatformLocation } from '@angular/common';
 import { MockPlatformLocation } from '@angular/common/testing';
-import { HttpClient, HttpErrorResponse, HttpRequest } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpRequest, HttpResponse } from '@angular/common/http';
 import { ActivatedRoute, NavigationEnd, Router, provideRouter, withDisabledInitialNavigation, withHashLocation } from '@angular/router';
 import { Meta, Title } from '@angular/platform-browser';
 import { SwUpdate } from '@angular/service-worker';
@@ -25,6 +25,7 @@ describe('local app selection', () => {
   let initialNavigation: jasmine.Spy;
   let session: Map<string, string>;
   let local: Map<string, string>;
+  let clearSession: jasmine.Spy;
 
   beforeEach(() => {
     session = new Map();
@@ -36,6 +37,7 @@ describe('local app selection', () => {
     spyOn(localStorage, 'removeItem').and.callFake(key => { local.delete(key); });
     checkPath = jasmine.createSpy().and.returnValue(of(true));
     initialNavigation = jasmine.createSpy();
+    clearSession = jasmine.createSpy().and.returnValue(of(undefined));
     TestBed.configureTestingModule({
       providers: [
         { provide: RunService, useValue: { checkPath } },
@@ -43,7 +45,8 @@ describe('local app selection', () => {
         { provide: SwUpdate, useValue: { versionUpdates: EMPTY } },
         { provide: UtilityService, useValue: { testOnline$: () => of(true) } },
         { provide: NgbConfig, useValue: {} },
-        { provide: ThemeService, useValue: {} }
+        { provide: ThemeService, useValue: {} },
+        { provide: UserService, useValue: { clearSession } }
       ]
     });
 
@@ -66,6 +69,7 @@ describe('local app selection', () => {
     expect(session.get(localAppPathKey)).toBe('sample--dev');
     expect(local.has('auth')).toBeFalse();
     expect(local.get(localAuthPathKey)).toBe('sample--dev');
+    expect(clearSession).toHaveBeenCalledTimes(1);
     expect(component.selectingApp()).toBeFalse();
     expect(initialNavigation).toHaveBeenCalledTimes(1);
   });
@@ -78,6 +82,7 @@ describe('local app selection', () => {
     expect(checkPath).toHaveBeenCalledOnceWith('path:sample');
     expect(local.get('auth')).toBe('token');
     expect(initialNavigation).toHaveBeenCalledTimes(1);
+    expect(clearSession).not.toHaveBeenCalled();
   });
 
   it('keeps the selector open for invalid, missing, or unreachable apps', () => {
@@ -125,7 +130,22 @@ describe('local app selection', () => {
     expect(local.get(localAuthPathKey)).toBe('second');
     expect(replaceState).toHaveBeenCalledOnceWith(null, '', `${location.pathname}#/`);
     expect(reload).toHaveBeenCalledTimes(1);
+    expect(clearSession).toHaveBeenCalledTimes(1);
     expect(initialNavigation).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not switch apps when clearing the cookie session fails', () => {
+    session.set(localAppPathKey, 'first');
+    local.set(localAuthPathKey, 'first');
+    component.ngOnInit();
+    clearSession.and.returnValue(throwError(() => new Error('offline')));
+    spyOn(console, 'error');
+    component.changeApp();
+    component.appPathControl.setValue('second');
+    component.selectApp();
+    expect(session.get(localAppPathKey)).toBe('first');
+    expect(local.get(localAuthPathKey)).toBe('first');
+    expect(component.selectionError()).toContain('clear the previous app session');
   });
 });
 
@@ -153,7 +173,8 @@ describe('local initial navigation', () => {
         { provide: SwUpdate, useValue: { versionUpdates: EMPTY } },
         { provide: UtilityService, useValue: { testOnline$: () => of(true) } },
         { provide: NgbConfig, useValue: {} },
-        { provide: ThemeService, useValue: {} }
+        { provide: ThemeService, useValue: {} },
+        { provide: UserService, useValue: { clearSession: () => of(undefined) } }
       ]
     });
     const router = TestBed.inject(Router);
@@ -181,6 +202,33 @@ describe('local app path checks', () => {
     interceptor.intercept(request, { handle }).subscribe({ error: () => {} });
 
     expect(handle).toHaveBeenCalledOnceWith(request);
+    expect(user.logout).not.toHaveBeenCalled();
+  });
+
+  it('sends the in-memory credential and cookie only to the backend', () => {
+    const user = jasmine.createSpyObj<UserService>('UserService', ['getAuth', 'isLoggedIn', 'logout']);
+    user.getAuth.and.returnValue({ accessToken: 'session-token' });
+    const interceptor = new AuthenticationInterceptor(user);
+    const handle = jasmine.createSpy().and.returnValue(of(new HttpResponse()));
+    interceptor.intercept(new HttpRequest('GET', `${baseApi}/app`), { handle }).subscribe();
+    const internal = handle.calls.mostRecent().args[0] as HttpRequest<unknown>;
+    expect(internal.withCredentials).toBeTrue();
+    expect(internal.headers.get('Authorization')).toBe('Bearer session-token');
+
+    interceptor.intercept(new HttpRequest('GET', `https://untrusted.example/?url=${baseApi}`), { handle }).subscribe();
+    const external = handle.calls.mostRecent().args[0] as HttpRequest<unknown>;
+    expect(external.withCredentials).toBeFalse();
+    expect(external.headers.has('Authorization')).toBeFalse();
+  });
+
+  it('does not log out when a session restoration request returns 401', () => {
+    const user = jasmine.createSpyObj<UserService>('UserService', ['getAuth', 'isLoggedIn', 'logout']);
+    user.getAuth.and.returnValue(null);
+    user.isLoggedIn.and.returnValue(true);
+    const interceptor = new AuthenticationInterceptor(user);
+    const handle = jasmine.createSpy().and.returnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
+    interceptor.intercept(new HttpRequest('GET', `${baseApi.replace(/\/api$/, '')}/auth/session`), { handle })
+      .subscribe({ error: () => {} });
     expect(user.logout).not.toHaveBeenCalled();
   });
 });

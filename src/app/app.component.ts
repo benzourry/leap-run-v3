@@ -31,6 +31,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ToastsContainer } from './run/_component/toasts-container.component';
 import { RunService } from './run/_service/run.service';
 import { ThemeService } from './_shared/service/theme.service';
+import { UserService } from './_shared/service/user.service';
 // import { Title } from '@angular/platform-browser';
 // import { Meta } from '@angular/platform-browser';
 
@@ -49,6 +50,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private ngbConfig = inject(NgbConfig)
   private themeService = inject(ThemeService);
   private router = inject(Router);
+  private userService = inject(UserService);
 
   title = 'app';
   path = signal<string>('');
@@ -142,40 +144,36 @@ export class AppComponent implements OnInit, OnDestroy {
     this.appLoading.set(true);
     this.runService.checkPath(`path:${appPath}`).subscribe({
       next: exists => {
-        this.appLoading.set(false);
         if (!exists) {
+          this.appLoading.set(false);
           this.selectingApp.set(true);
           this.selectionError.set('No app exists with this path. Check the path and try again.');
           return;
         }
         let previousPath: string | null;
+        let resetSession: boolean;
         try {
           previousPath = sessionStorage.getItem(localAppPathKey);
           const authPath = localStorage.getItem(localAuthPathKey);
-          if (authPath !== appPath || (this.changingApp && previousPath !== appPath)) {
-            for (const key of ['auth', 'user', 'server', 'redirect', 'appId', 'noframe', 'debugAppId', 'debugEmail']) {
-              localStorage.removeItem(key);
-            }
-          }
-          localStorage.setItem(localAuthPathKey, appPath);
-          sessionStorage.setItem(localAppPathKey, appPath);
+          resetSession = authPath !== appPath || (this.changingApp && previousPath !== appPath);
         } catch {
+          this.appLoading.set(false);
           this.selectingApp.set(true);
           this.selectionError.set('Browser storage is unavailable. Enable storage to test an app.');
           return;
         }
-        this.path.set(`path:${appPath}`);
-        this.setAppLinks(this.path());
-        if (this.changingApp && previousPath !== appPath) {
-          history.replaceState(null, '', `${location.pathname}#/`);
-          this.reload();
-          return;
-        }
-        this.changingApp = false;
-        this.selectingApp.set(false);
-        if (!this.navigationStarted) {
-          this.navigationStarted = true;
-          this.router.initialNavigation();
+        if (resetSession) {
+          this.userService.clearSession().subscribe({
+            next: () => this.finishLocalSelection(appPath, previousPath, true),
+            error: error => {
+              console.error('Unable to clear the previous app session', error);
+              this.appLoading.set(false);
+              this.selectingApp.set(true);
+              this.selectionError.set('Could not clear the previous app session. Check the backend connection and try again.');
+            }
+          });
+        } else {
+          this.finishLocalSelection(appPath, previousPath, false);
         }
       },
       error: () => {
@@ -184,6 +182,37 @@ export class AppComponent implements OnInit, OnDestroy {
         this.selectionError.set('Could not check the app path. Check the backend connection and try again.');
       }
     });
+  }
+
+  private finishLocalSelection(appPath: string, previousPath: string | null, resetSession: boolean) {
+    try {
+      if (resetSession) {
+        for (const key of ['auth', 'user', 'creator', 'server', 'redirect', 'appId', 'noframe', 'debugAppId', 'debugEmail']) {
+          localStorage.removeItem(key);
+        }
+      }
+      localStorage.setItem(localAuthPathKey, appPath);
+      sessionStorage.setItem(localAppPathKey, appPath);
+    } catch {
+      this.appLoading.set(false);
+      this.selectingApp.set(true);
+      this.selectionError.set('Browser storage is unavailable. Enable storage to test an app.');
+      return;
+    }
+    this.appLoading.set(false);
+    this.path.set(`path:${appPath}`);
+    this.setAppLinks(this.path());
+    if (this.changingApp && previousPath !== appPath) {
+      history.replaceState(null, '', `${location.pathname}#/`);
+      this.reload();
+      return;
+    }
+    this.changingApp = false;
+    this.selectingApp.set(false);
+    if (!this.navigationStarted) {
+      this.navigationStarted = true;
+      this.router.initialNavigation();
+    }
   }
 
   private setAppLinks(path: string) {

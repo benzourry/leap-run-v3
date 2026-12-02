@@ -107,6 +107,12 @@ LEAP-RUN v3.2 is an Angular-based frontend framework designed for the **LEAP App
 
 LEAP App Builder adopts a **building block** and **metadata-driven** approach, allowing apps to be constructed from reusable components. By leveraging a technology-agnostic metadata format, applications built with LEAP remain compatible and up-to-date with the evolving LEAP runtime — without requiring manual intervention from developers.
 
+## Runtime authentication
+
+The runtime uses the backend's HttpOnly authentication cookie and restores the session on reload. Existing local-storage credentials are migrated once; user profiles and the compatibility `$token$` value remain in memory. Active injected scripts can therefore still access `$token$`.
+
+The backend must allow each runtime origin for credentialed CORS and OAuth redirects. Cross-site deployments and embedded apps must also account for browser third-party-cookie restrictions. The backend currently shares one authentication cookie across runtimes using the same backend host: signing in or out in one app, or switching the local test app, can affect other apps on reload.
+
 ## Available Instances
 <img width="300" alt="LEAP-based Platform" src="https://github.com/user-attachments/assets/5a022a7a-e474-44dc-b04c-4a809a008bde" />
 
