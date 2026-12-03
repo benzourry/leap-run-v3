@@ -72,6 +72,7 @@ describe('AuthGuardService cookie sessions', () => {
   });
 
   it('exchanges a provider token without leaving it in the URL', () => {
+    localStorage.setItem('redirect', '/form/42');
     history.replaceState(null, '', `${location.pathname}#/?accessToken=provider-secret&provider=example&appId=12`);
     user.exchangeProviderToken.and.returnValue(of({
       auth: { accessToken: 'runtime-token' }, user: { email: 'user@example.com' }
@@ -81,5 +82,7 @@ describe('AuthGuardService cookie sessions', () => {
     expect(user.exchangeProviderToken).toHaveBeenCalledOnceWith('provider-secret', 'example', '12', 'path:sample');
     expect(user.setAuth).toHaveBeenCalledOnceWith({ accessToken: 'runtime-token' });
     expect(location.href).not.toContain('provider-secret');
+    expect(router.navigateByUrl).toHaveBeenCalledOnceWith('/form/42');
+    expect(localStorage.getItem('redirect')).toBeNull();
   });
 });

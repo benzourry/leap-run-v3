@@ -57,7 +57,7 @@ export class AuthGuardService {
       return session.pipe(
         tap(() => {
           localStorage.setItem('noframe', noframe);
-          if (token) {
+          if (token || accessToken) {
             this.restoreRedirect();
           }
         }),
