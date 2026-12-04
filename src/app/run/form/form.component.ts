@@ -42,6 +42,7 @@ import { FormViewComponent } from '../_component/form-view.component';
 import { PageTitleComponent } from '../_component/page-title.component';
 import { StepWizardComponent } from '../_component/step-wizard.component';
 import { EntryService } from '../_service/entry.service';
+import { AssistantFormUpdate, mergeAssistantFormData, UserAssistantUpdatesService } from '../user-assistant/user-assistant-updates.service';
 import { LookupService } from '../_service/lookup.service';
 import { RunService } from '../_service/run.service';
 import { GroupByPipe } from '../../_shared/pipe/group-by.pipe';
@@ -88,6 +89,7 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
   private cdr = inject(ChangeDetectorRef);
   private location = inject(PlatformLocation);
   private pageTitleService = inject(PageTitleService);
+  private assistantUpdates = inject(UserAssistantUpdatesService);
 
   user = computed<any>(() => this.runService.$user());
   app = computed<any>(() => this.runService.$app());
@@ -182,6 +184,33 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
   constructor() {
 
     const self = this; // Capture 'this' for the getter
+    const unregisterAssistant = this.assistantUpdates.registerForm(update => this.applyAssistantValues(update));
+    this.destroyRef.onDestroy(unregisterAssistant);
+    this.destroyRef.onDestroy(this.assistantUpdates.registerFormContext((formId, action) => {
+      if (this.asComp() || Number(this.formId()) !== formId || this.action() !== action) return null;
+      return {
+        authorized: !this.loading() && !this.invalidFacet() && this.isAuthorized(),
+        entryId: this.entry()?.id ?? null,
+      };
+    }));
+
+    effect(() => {
+      if (this.asComp()) {
+        return;
+      }
+      this.assistantUpdates.formActions.set({
+        formId: Number(this.formId()),
+        action: this.action(),
+        save: () => this.runForAssistant('save'),
+        submit: () => this.runForAssistant('submit'),
+      });
+    });
+    this.destroyRef.onDestroy(() => {
+      const published = this.assistantUpdates.formActions();
+      if (published && published.formId === Number(this.formId())) {
+        this.assistantUpdates.formActions.set(null);
+      }
+    });
 
     this.activeEvalMethods = {
       $log$: this.log,
@@ -234,6 +263,21 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
       .subscribe((obj: any) => {
         this.fieldChange(obj.event, obj.data, obj.field, obj.section);
       });
+  }
+
+  private applyAssistantValues(update: AssistantFormUpdate): boolean {
+    const entry = this.entry();
+    const formControl = this.entryForm();
+    if (this.asComp() || this.loading() || !this.isAuthorized() || this.invalidFacet()
+        || Number(this.formId()) !== update.formId || this.action() !== update.action
+        || (entry?.id ?? null) !== update.entryId || !entry?.data || !formControl?.form) return false;
+    const data = mergeAssistantFormData(entry.data, update.data, this.form().sections);
+    if (!data) return false;
+    this.entry.set({ ...entry, data });
+    formControl.form.markAsDirty();
+    this.filterTabs();
+    this.filterItems();
+    return true;
   }
 
   formInactive = computed(() => {
@@ -1388,6 +1432,26 @@ export class FormComponent implements OnInit, OnDestroy, ComponentCanDeactivate 
       }
     });
   }
+
+  /** Runs the form's own save or submit for the assistant, returning why it was blocked. */
+  runForAssistant = (action: 'save' | 'submit'): string | null => {
+    if (this.loading() || this.invalidFacet() || this.formInactive() || !this.isAuthorized()) {
+      return 'The form is still loading or you do not have access to it.';
+    }
+    if (this.saving() || this.submitting()) {
+      return 'The form is already being saved.';
+    }
+    const invalid = !!this.entryForm()?.invalid;
+    if (action === 'submit' && invalid) {
+      return 'Fix the highlighted fields before submitting the form.';
+    }
+    if (action === 'save' && this.form()?.validateSave && invalid) {
+      return 'Fix the highlighted fields before saving the form.';
+    }
+    if (action === 'submit') this.submit(false);
+    else this.save();
+    return null;
+  };
 
   _save = (form) => {
     let userKey = this.user().email;
