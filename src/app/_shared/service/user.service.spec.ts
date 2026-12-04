@@ -1,10 +1,11 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HTTP_INTERCEPTORS, HttpClient, provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { base, OAUTH } from '../constant.service';
 import { btoaUTF } from '../utils';
 import { UserService } from './user.service';
+import { AuthenticationInterceptor } from './auth-interceptor.service';
 
 describe('UserService cookie sessions', () => {
   let http: HttpTestingController;
@@ -13,7 +14,11 @@ describe('UserService cookie sessions', () => {
   beforeEach(() => {
     localStorage.clear();
     TestBed.configureTestingModule({
-      providers: [UserService, provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
+      providers: [
+        UserService, provideRouter([]), provideHttpClient(withInterceptorsFromDi()),
+        { provide: HTTP_INTERCEPTORS, useClass: AuthenticationInterceptor, multi: true },
+        provideHttpClientTesting()
+      ]
     });
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(UserService);
@@ -32,6 +37,7 @@ describe('UserService cookie sessions', () => {
 
     const request = http.expectOne(`${base}/auth/session`);
     expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-Client-Context')).toBe('runtime');
     request.flush({ accessToken: 'cookie-token' });
 
     expect(restored).toBeTrue();
@@ -89,8 +95,29 @@ describe('UserService cookie sessions', () => {
     service.clearSession().subscribe();
     const request = http.expectOne(`${base}/oauth2/logout`);
     expect(request.request.withCredentials).toBeTrue();
+    expect(request.request.headers.get('X-Client-Context')).toBe('runtime');
     request.flush(null);
     expect(service.isLoggedIn()).toBeFalse();
     expect(service.getActualUser()).toBeNull();
+  });
+
+  it('does not send the runtime context to an unrelated origin', () => {
+    TestBed.inject(HttpClient).get('https://untrusted.example/data').subscribe();
+    const request = http.expectOne('https://untrusted.example/data');
+    expect(request.request.headers.has('X-Client-Context')).toBeFalse();
+    expect(request.request.withCredentials).toBeFalse();
+    request.flush({});
+  });
+
+  it('retains the runtime session when logout revocation fails', () => {
+    service.setAuth({ accessToken: 'runtime-token' });
+    spyOn(window, 'alert');
+    spyOn(console, 'error');
+    service.logout();
+    const request = http.expectOne(`${base}/oauth2/logout`);
+    expect(request.request.headers.get('Authorization')).toBe('Bearer runtime-token');
+    request.flush(null, { status: 503, statusText: 'Unavailable' });
+    expect(service.getToken()).toBe('runtime-token');
+    expect(window.alert).toHaveBeenCalled();
   });
 });

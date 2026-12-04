@@ -113,7 +113,7 @@ export class AuthGuardService {
   }
 
   private setNextUrl(provider: string, appId: string, appPath: string) {
-    localStorage.setItem('nextUrl', `${OAUTH.AUTH_URI}/${provider}?appId=${encodeURIComponent(appId)}&appPath=${encodeURIComponent(appPath)}&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`);
+    localStorage.setItem('nextUrl', `${OAUTH.AUTH_URI}/${provider}?appId=${encodeURIComponent(appId)}&appPath=${encodeURIComponent(appPath)}&client_context=runtime&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`);
   }
 
   private sanitizedRedirect(redirect: string): string {

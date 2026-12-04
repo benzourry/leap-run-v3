@@ -189,9 +189,8 @@ export class UserService {
     this.clearSession().subscribe({
       next: () => this.router.navigate(['/login']),
       error: error => {
-        console.error('Unable to clear the authentication cookie', error);
-        this.clearStorage('auth,user,creator,server,pushDismissed');
-        this.router.navigate(['/login']);
+        console.error('Unable to revoke the authentication session', error);
+        alert('Unable to sign out. Please check your connection and try again.');
       }
     });
   }

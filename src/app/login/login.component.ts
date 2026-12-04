@@ -163,7 +163,7 @@ export class LoginComponent implements OnInit {
     window.localStorage.setItem('redirect', this.redirect); 
     window.localStorage.setItem('appId',this.app().id);
     // Dynamic provider login triggers the standard OAuth2 pipeline transparently
-    location.href = `${OAUTH.AUTH_URI}/${server}?appId=${this.app().id}&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
+    location.href = `${OAUTH.AUTH_URI}/${server}?appId=${this.app().id}&client_context=runtime&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`;
   }
 
   register = signal<boolean>(false);

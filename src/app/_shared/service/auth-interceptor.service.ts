@@ -22,7 +22,7 @@ export class AuthenticationInterceptor implements HttpInterceptor {
       && (requestUrl.pathname === apiPath || requestUrl.pathname.startsWith(`${apiPath}/`));
     
     if (isInternalApi) {
-      const headersToSet: Record<string, string> = {};
+      const headersToSet: Record<string, string> = { 'X-Client-Context': 'runtime' };
       const auth = this.userService.getAuth();
       if (!req.headers.get("clear")) {
         if (auth?.accessToken) {
