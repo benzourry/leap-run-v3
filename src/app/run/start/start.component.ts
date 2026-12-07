@@ -30,7 +30,7 @@ import { ServerDate, compileTpl, createProxy, deepMerge, getPath, getQuery, load
 import { LogService } from '../../_shared/service/log.service';
 import { SwPush } from '@angular/service-worker';
 import { PushService } from '../../_shared/service/push.service';
-import { filter, first, take, tap, switchMap, map } from 'rxjs/operators';
+import { filter, first, take, tap, switchMap } from 'rxjs/operators';
 import { SafePipe } from '../../_shared/pipe/safe.pipe';
 import { RegisterComponent } from '../register/register.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -177,21 +177,16 @@ export class StartComponent implements OnInit, OnDestroy {
     Reflect.defineProperty(window, '_conf', { get: () => this.appConfig, configurable: true });
     Reflect.defineProperty(window, '_this_start', { get: () => this._this, configurable: true });
 
-    // Resolve the user in the app context before mounting the runtime assistant.
-    this.route.params.pipe(
+    // Flattened user > params fetching
+    this.userService.getUser().pipe(
       takeUntilDestroyed(this.destroyRef),
-      switchMap((params: Params) => {
-        const appId = params['appId'] as string | undefined;
-        return this.userService.getUser(appId, appId ? undefined : this.getPath()).pipe(
-          map(user => ({ params, user }))
-        );
-      }),
-      tap(({ user }) => {
+      tap((user) => {
         this.user.set(user);
         this.userService.setUser(user);
         this.runService.$user.set(user);
-      })
-    ).subscribe(({ params }) => {
+      }),
+      switchMap(() => this.route.params)
+    ).subscribe((params: Params) => {
       this.$param$ = params;
       this.appId = params['appId'];
       
