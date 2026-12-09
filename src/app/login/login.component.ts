@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with LEAP.  If not, see <http://www.gnu.org/licenses/>.
 
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { baseApi, OAUTH } from '../_shared/constant.service';
 import { UserService } from '../_shared/service/user.service';
@@ -26,6 +26,20 @@ import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { RunService } from '../run/_service/run.service';
 import { IconSplitPipe } from '../_shared/pipe/icon-split.pipe';
+
+const STANDARD_PROVIDERS: { key: string; icon: any; text: string; flag: string }[] = [
+  { key: 'sarawakid', icon: ['far', 'circle-user'], text: 'Login with SarawakID', flag: 'useSarawakid' },
+  { key: 'unimasid', icon: ['fas', 'university'], text: 'Login with UNIMAS ID', flag: 'useUnimasid' },
+  { key: 'unimas', icon: ['fas', 'university'], text: 'Login with UNIMAS ID (v1)', flag: 'useUnimas' },
+  { key: 'icatsid', icon: ['fas', 'university'], text: 'Login with i-CATS Identity', flag: 'useIcatsid' },
+  { key: 'ssone', icon: ['fas', 'university'], text: 'Login with ssOne', flag: 'useSsone' },
+  { key: 'google', icon: ['fab', 'google'], text: 'Login with Google', flag: 'useGoogle' },
+  { key: 'azuread', icon: ['fab', 'microsoft'], text: 'Login with Microsoft', flag: 'useAzuread' },
+  { key: 'facebook', icon: ['fab', 'facebook-f'], text: 'Login with Facebook', flag: 'useFacebook' },
+  { key: 'twitter', icon: ['fab', 'twitter'], text: 'Login with Twitter', flag: 'useTwitter' },
+  { key: 'github', icon: ['fab', 'github'], text: 'Login with GitHub', flag: 'useGithub' },
+  { key: 'linkedin', icon: ['fab', 'linkedin'], text: 'Login with LinkedIn', flag: 'useLinkedin' },
+];
 
 @Component({
     selector: 'app-login',
@@ -43,6 +57,13 @@ export class LoginComponent implements OnInit {
 
   redirect: string = '';
   app = signal<any>(null);
+
+  /** Email/password form is driven by the `local` provider key, or the legacy flags it replaced. */
+  emailEnabled = computed(() => {
+    const app = this.app();
+    return !!app && !!(app.useEmail || app.useLocal || (app.enabledSignin || []).includes('local'));
+  });
+
   appLoadError = signal('');
   baseApi: string = baseApi;
 
@@ -83,77 +104,32 @@ export class LoginComponent implements OnInit {
   }
 
   buildLoginList(app) {
-    let loginList = [];
-    const enabled = app.enabledSignin || [];
+    const enabled: string[] = app.enabledSignin || [];
 
-    // Helper to check standard legacy booleans and the new dynamic array
-    const hasProvider = (key: string, legacyFlag?: boolean) => {
-      return legacyFlag || enabled.includes(key);
-    };
+    // Providers configured before the enabledSignin migration stay available until the legacy flags are dropped.
+    const legacy = STANDARD_PROVIDERS
+      .filter(p => app[p.flag] && !enabled.includes(p.key))
+      .map(p => p.key);
 
-    if (hasProvider('sarawakid', app.useSarawakid)) {
-      loginList.push({ icon: ['far', 'circle-user'], text: 'Login with SarawakID', key: 'sarawakid' });
-    }
-    if (hasProvider('unimasid', app.useUnimasid)) {
-      loginList.push({ icon: ['fas', 'university'], text: 'Login with UNIMAS ID', key: 'unimasid' });
-    }
-    if (hasProvider('unimas', app.useUnimas)) {
-      loginList.push({ icon: ['fas', 'university'], text: 'Login with UNIMAS ID (v1)', key: 'unimas' });
-    }
-    if (hasProvider('icatsid', app.useIcatsid)) {
-      loginList.push({ icon: ['fas', 'university'], text: 'Login with i-CATS Identity', key: 'icatsid' });
-    }
-    if (hasProvider('ssone', app.useSsone)) {
-      loginList.push({ icon: ['fas', 'university'], text: 'Login with ssOne', key: 'ssone' });
-    }
-    if (hasProvider('google', app.useGoogle)) {
-      loginList.push({ icon: ['fab', 'google'], text: 'Login with Google', key: 'google' });
-    }
-    if (hasProvider('azuread', app.useAzuread)) {
-      loginList.push({ icon: ['fab', 'microsoft'], text: 'Login with Microsoft', key: 'azuread' });
-    }
-    if (hasProvider('facebook', app.useFacebook)) {
-      loginList.push({ icon: ['fab', 'facebook-f'], text: 'Login with Facebook', key: 'facebook' });
-    }
-    if (hasProvider('twitter', app.useTwitter)) {
-      loginList.push({ icon: ['fab', 'twitter'], text: 'Login with Twitter', key: 'twitter' });
-    }
-    if (hasProvider('github', app.useGithub)) {
-      loginList.push({ icon: ['fab', 'github'], text: 'Login with GitHub', key: 'github' });
-    }
-    if (hasProvider('linkedin', app.useLinkedin)) {
-      loginList.push({ icon: ['fab', 'linkedin'], text: 'Login with LinkedIn', key: 'linkedin' });
-    }
+    // `local` renders the email form below, not an OAuth button.
+    const keys = [...enabled, ...legacy].filter(key => key !== 'local');
 
- // Append newly added dynamic custom providers directly from enabledSignin
-    const standardKeys = [
-      'sarawakid', 'unimasid', 'unimas', 'icatsid', 'ssone', 
-      'google', 'azuread', 'facebook', 'twitter', 'github', 'linkedin'
-    ];
-
-    enabled.forEach((providerKey: string) => {
-      if (!standardKeys.includes(providerKey)) {
-        
-        // 1. Attempt to get the real name from the backend map
-        let displayName = app.providerNames?.[providerKey];
-        
-        // 2. Fallback to formatting the ID if the map fails for any reason
-        if (!displayName) {
-          displayName = providerKey.replace(/^custom-/, '');
-          displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-        }
-
-        let iconStr = this.iconSplitPipe.transform(app.providerIcons?.[providerKey]??'fas:id-badge');
-                
-        loginList.push({ 
-          icon: iconStr, 
-          text: 'Login with ' + displayName, 
-          key: providerKey 
-        });
+    this.loginList.set(keys.map(key => {
+      const standard = STANDARD_PROVIDERS.find(p => p.key === key);
+      if (standard) {
+        return { icon: standard.icon, text: standard.text, key };
       }
-    });
 
-    this.loginList.set(loginList);
+      // Custom providers are registered on the server; fall back to a formatted key when labels are unavailable.
+      const name = app.providerNames?.[key]
+        || key.replace(/^custom-/, '').replace(/^./, c => c.toUpperCase());
+
+      return {
+        icon: this.iconSplitPipe.transform(app.providerIcons?.[key] ?? 'fas:id-badge'),
+        text: 'Login with ' + name,
+        key
+      };
+    }));
   }
 
   getPath = getPath;
