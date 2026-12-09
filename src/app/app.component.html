@@ -26,17 +26,18 @@
     </form>
   </main>
 } @else {
-  <div class="fixed-bottom w-100" style="z-index: 1050;">
+  <div class="fixed-bottom w-100" style="z-index: 1050; pointer-events: none;">
     @if (localTesting) {
-      <button type="button" class="btn btn-secondary btn-sm m-2" (click)="changeApp()">Change test app</button>
+      <button type="button" class="btn btn-secondary btn-sm m-2" style="pointer-events: auto;"
+        (click)="changeApp()">Change test app</button>
     }
     @if (updateAvailable()) {
-      <div style="background:red;padding:1em; color: white; font-size: .9em" (click)="reload()">
+      <div style="background:red;padding:1em; color: white; font-size: .9em; pointer-events: auto;" (click)="reload()">
         Update available! Click this message to update
       </div>
     }
     @if (offline()) {
-      <div style="background:red;padding:1em; color: white; font-size: .9em">
+      <div style="background:red;padding:1em; color: white; font-size: .9em; pointer-events: auto;">
         You are currently offline. Data might be outdated and some of the feature will be disabled.
       </div>
     }

@@ -39,6 +39,32 @@ export class UserService {
   user: Observable<any> = of(null);
   base = base;
 
+  constructor() {
+    this.discardInvalidRunAsIdentity();
+  }
+
+  /**
+   * Older builds could leave a Run As identity bound to app id 0 (or a bare
+   * `debugEmail`). Impersonating a non-existent app makes the API answer 403/404,
+   * which the runtime then reports as a broken session.
+   */
+  private discardInvalidRunAsIdentity() {
+    try {
+      const debugAppId = localStorage.getItem('debugAppId');
+      const legacyEmail = localStorage.getItem('debugEmail');
+      if (debugAppId && debugAppId !== '0' && legacyEmail) {
+        localStorage.setItem(`debugEmail-${debugAppId}`, legacyEmail);
+      }
+      localStorage.removeItem('debugEmail');
+      localStorage.removeItem('debugEmail-0');
+      if (debugAppId === '0') {
+        localStorage.removeItem('debugAppId');
+      }
+    } catch {
+      // Storage can be unavailable; impersonation simply stays disabled.
+    }
+  }
+
   isLoggedIn(): boolean {
     return this.auth() !== null;
   }
@@ -60,8 +86,21 @@ export class UserService {
   }
 
   setUser(user: any) {
-    this.actualUser.set(user);
-    this.user = of(user);
+    const normalized = this.normalizeUser(user);
+    this.actualUser.set(normalized);
+    this.user = of(normalized);
+  }
+
+  /**
+   * `User.once` is a nullable column on the backend, so a fresh account comes
+   * back with `null`. The one-off screen branch must see a real boolean or it
+   * keeps re-opening the acceptance screen after it was accepted.
+   */
+  private normalizeUser<T extends { once?: unknown }>(user: T): T {
+    if (!user || typeof user !== 'object' || !('once' in user)) {
+      return user;
+    }
+    return { ...user, once: user.once === true };
   }
 
   setAuth(auth: RuntimeAuth) {

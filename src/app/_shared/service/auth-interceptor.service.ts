@@ -32,13 +32,16 @@ export class AuthenticationInterceptor implements HttpInterceptor {
         }
         const currentUrl = window.location.href;
         if (currentUrl.includes('/run/') || currentUrl.includes('/embed/')) {
-          const debugAppId = localStorage.getItem("debugAppId");
-          const debugEmail = debugAppId
-            ? localStorage.getItem(`debugEmail-${debugAppId}`) || localStorage.getItem("debugEmail")
+          // Only impersonate for a real app id: `X-Impersonate-App: 0` (left over
+          // from older builds) is rejected by the API and breaks the session.
+          const storedAppId = localStorage.getItem('debugAppId');
+          const impersonateAppId = Number(storedAppId);
+          const debugEmail = Number.isInteger(impersonateAppId) && impersonateAppId > 0
+            ? localStorage.getItem(`debugEmail-${impersonateAppId}`) || localStorage.getItem('debugEmail')
             : null;
-          if (debugAppId && debugEmail) {
+          if (debugEmail && storedAppId) {
             headersToSet['X-Impersonate-User'] = debugEmail;
-            headersToSet['X-Impersonate-App'] = debugAppId;
+            headersToSet['X-Impersonate-App'] = storedAppId;
           }
         }
       }

@@ -190,6 +190,11 @@ export class AppComponent implements OnInit, OnDestroy {
         for (const key of ['auth', 'user', 'creator', 'server', 'redirect', 'appId', 'noframe', 'debugAppId', 'debugEmail']) {
           localStorage.removeItem(key);
         }
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith('debugEmail-')) {
+            localStorage.removeItem(key);
+          }
+        }
       }
       localStorage.setItem(localAuthPathKey, appPath);
       sessionStorage.setItem(localAppPathKey, appPath);

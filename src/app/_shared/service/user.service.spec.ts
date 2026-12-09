@@ -120,4 +120,41 @@ describe('UserService cookie sessions', () => {
     expect(service.getToken()).toBe('runtime-token');
     expect(window.alert).toHaveBeenCalled();
   });
+
+  it('normalises the nullable one-off flag of a loaded profile', () => {
+    service.getUser().subscribe();
+    http.expectOne(OAUTH.USER_URI).flush({ email: 'test@example.com', once: null });
+    expect(service.getActualUser()?.['once']).toBeFalse();
+
+    service.setUser({ email: 'test@example.com', once: true });
+    expect(service.getActualUser()?.['once']).toBeTrue();
+  });
+});
+
+describe('UserService run-as identity', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  const createService = () => {
+    TestBed.configureTestingModule({
+      providers: [UserService, provideRouter([]), provideHttpClient(withInterceptorsFromDi())]
+    });
+    return TestBed.inject(UserService);
+  };
+
+  it('moves a legacy run-as email onto its app key', () => {
+    localStorage.setItem('debugAppId', '42');
+    localStorage.setItem('debugEmail', 'preview@example.com');
+    createService();
+    expect(localStorage.getItem('debugEmail-42')).toBe('preview@example.com');
+    expect(localStorage.getItem('debugEmail')).toBeNull();
+  });
+
+  it('discards a run-as identity stored for app id 0', () => {
+    localStorage.setItem('debugAppId', '0');
+    localStorage.setItem('debugEmail-0', 'preview@example.com');
+    createService();
+    expect(localStorage.getItem('debugAppId')).toBeNull();
+    expect(localStorage.getItem('debugEmail-0')).toBeNull();
+  });
 });
