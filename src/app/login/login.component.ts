@@ -27,19 +27,26 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { RunService } from '../run/_service/run.service';
 import { IconSplitPipe } from '../_shared/pipe/icon-split.pipe';
 
-const STANDARD_PROVIDERS: { key: string; icon: any; text: string; flag: string }[] = [
-  { key: 'sarawakid', icon: ['far', 'circle-user'], text: 'Login with SarawakID', flag: 'useSarawakid' },
-  { key: 'unimasid', icon: ['fas', 'university'], text: 'Login with UNIMAS ID', flag: 'useUnimasid' },
-  { key: 'unimas', icon: ['fas', 'university'], text: 'Login with UNIMAS ID (v1)', flag: 'useUnimas' },
-  { key: 'icatsid', icon: ['fas', 'university'], text: 'Login with i-CATS Identity', flag: 'useIcatsid' },
-  { key: 'ssone', icon: ['fas', 'university'], text: 'Login with ssOne', flag: 'useSsone' },
-  { key: 'google', icon: ['fab', 'google'], text: 'Login with Google', flag: 'useGoogle' },
-  { key: 'azuread', icon: ['fab', 'microsoft'], text: 'Login with Microsoft', flag: 'useAzuread' },
-  { key: 'facebook', icon: ['fab', 'facebook-f'], text: 'Login with Facebook', flag: 'useFacebook' },
-  { key: 'twitter', icon: ['fab', 'twitter'], text: 'Login with Twitter', flag: 'useTwitter' },
-  { key: 'github', icon: ['fab', 'github'], text: 'Login with GitHub', flag: 'useGithub' },
-  { key: 'linkedin', icon: ['fab', 'linkedin'], text: 'Login with LinkedIn', flag: 'useLinkedin' },
+const STANDARD_PROVIDERS: { key: string; icon: any; name: string; flag: string }[] = [
+  { key: 'sarawakid', icon: ['far', 'circle-user'], name: 'SarawakID', flag: 'useSarawakid' },
+  { key: 'unimasid', icon: ['fas', 'university'], name: 'UNIMAS ID', flag: 'useUnimasid' },
+  { key: 'unimas', icon: ['fas', 'university'], name: 'UNIMAS ID (v1)', flag: 'useUnimas' },
+  { key: 'icatsid', icon: ['fas', 'university'], name: 'i-CATS Identity', flag: 'useIcatsid' },
+  { key: 'ssone', icon: ['fas', 'university'], name: 'ssOne', flag: 'useSsone' },
+  { key: 'google', icon: ['fab', 'google'], name: 'Google', flag: 'useGoogle' },
+  { key: 'azuread', icon: ['fab', 'microsoft'], name: 'Microsoft', flag: 'useAzuread' },
+  { key: 'facebook', icon: ['fab', 'facebook-f'], name: 'Facebook', flag: 'useFacebook' },
+  { key: 'twitter', icon: ['fab', 'twitter'], name: 'Twitter', flag: 'useTwitter' },
+  { key: 'github', icon: ['fab', 'github'], name: 'GitHub', flag: 'useGithub' },
+  { key: 'linkedin', icon: ['fab', 'linkedin'], name: 'LinkedIn', flag: 'useLinkedin' },
 ];
+
+/** Provider name renamed in App Properties, stored per app in `app.x.signinLbl`. */
+function signinLabel(app: any, key: string, fallback: string): string {
+  const label = app?.x?.signinLbl?.[key];
+  const trimmed = typeof label === 'string' ? label.trim() : '';
+  return trimmed || fallback;
+}
 
 @Component({
     selector: 'app-login',
@@ -117,7 +124,7 @@ export class LoginComponent implements OnInit {
     this.loginList.set(keys.map(key => {
       const standard = STANDARD_PROVIDERS.find(p => p.key === key);
       if (standard) {
-        return { icon: standard.icon, text: standard.text, key };
+        return { icon: standard.icon, text: `Login with ${signinLabel(app, key, standard.name)}`, key };
       }
 
       // Custom providers are registered on the server; fall back to a formatted key when labels are unavailable.
@@ -126,7 +133,7 @@ export class LoginComponent implements OnInit {
 
       return {
         icon: this.iconSplitPipe.transform(app.providerIcons?.[key] ?? 'fas:id-badge'),
-        text: 'Login with ' + name,
+        text: `Login with ${signinLabel(app, key, name)}`,
         key
       };
     }));

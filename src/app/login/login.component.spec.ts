@@ -1,27 +1,29 @@
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 
+import { localAppPathKey } from '../_shared/app-identity';
 import { LoginComponent } from './login.component';
 
 describe('LoginComponent', () => {
   let component: LoginComponent;
   let fixture: ComponentFixture<LoginComponent>;
 
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
-    imports: [LoginComponent],
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])]
-})
-    .compileComponents();
-  }));
-
   beforeEach(() => {
+    sessionStorage.setItem(localAppPathKey, 'sample');
+
+    TestBed.configureTestingModule({
+      imports: [LoginComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])]
+    });
+
     fixture = TestBed.createComponent(LoginComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
+
+  afterEach(() => sessionStorage.removeItem(localAppPathKey));
 
   it('should create', () => {
     expect(component).toBeTruthy();
@@ -59,6 +61,31 @@ describe('LoginComponent', () => {
       expect(component.loginList()).toEqual([
         jasmine.objectContaining({ key: 'custom-acme', text: 'Login with Acme' })
       ]);
+    });
+
+    it('renames a provider with the label override saved in App Properties', () => {
+      component.app.set({ enabledSignin: ['unimasid'], x: { signinLbl: { unimasid: 'UNIMAS Sign-in' } } });
+      component.buildLoginList(component.app());
+
+      expect(component.loginList()[0].text).toBe('Login with UNIMAS Sign-in');
+    });
+
+    it('falls back to the default name when the override is blank or belongs to another provider', () => {
+      component.app.set({ enabledSignin: ['google'], x: { signinLbl: { google: '  ', unimasid: 'UNIMAS Sign-in' } } });
+      component.buildLoginList(component.app());
+
+      expect(component.loginList()[0].text).toBe('Login with Google');
+    });
+
+    it('applies the override to custom providers too', () => {
+      component.app.set({
+        enabledSignin: ['custom-acme'],
+        providerNames: { 'custom-acme': 'Acme SSO' },
+        x: { signinLbl: { 'custom-acme': 'Acme Sign-in' } }
+      });
+      component.buildLoginList(component.app());
+
+      expect(component.loginList()[0].text).toBe('Login with Acme Sign-in');
     });
   });
 });
