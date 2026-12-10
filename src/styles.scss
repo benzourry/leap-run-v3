@@ -1,6 +1,9 @@
 /* ==========================================================================
    1. IMPORTS & THEME CONFIG
    ========================================================================== */
+@use "@fullcalendar/angular/skeleton.css";
+@use "@fullcalendar/angular/themes/classic/theme.css";
+@use "@fullcalendar/angular/themes/classic/palette.css";
 @use "bootstrap/scss/bootstrap" with (
   $enable-negative-margins: true
 );
@@ -106,10 +109,15 @@ a {
 .ms-05 { margin-left: 0.125rem !important; }
 
 .limit-width {
-  max-width: 780px;
-  &.repo { max-width: 720px; width: fit-content !important; }
+  max-width: var(--limit-width, 780px);
+  // &.repo { max-width: 720px; width: fit-content !important; }
   &.centered { margin-left: auto; margin-right: auto; }
 }
+
+.min-w-0 { min-width: 0 !important; }
+.border-dashed { border-style: dashed !important; }
+.strike { text-decoration: line-through; opacity: 0.6; }
+.limit-height { max-height: 400px; overflow: auto; }
 
 .disabled, .btn[disabled] { pointer-events: none !important; }
 .disabled { opacity: 0.65; }
@@ -422,6 +430,28 @@ ngb-pagination ul.pagination { justify-content: center; }
   padding: 0 !important; width: 38px !important; height: 38px !important; margin-right: 5px !important;
 }
 .fc-button-group { margin-left: 0.2em !important; }
+
+/* Calendar screens print the agenda/grid instead of a clipped scroller */
+@media print {
+  .fc { height: auto !important; }
+  .fc .fc-toolbar.fc-header-toolbar { display: none !important; }
+  .fc-view-harness { height: auto !important; }
+  .fc-view-harness-active > .fc-view { position: static !important; }
+  .fc-scroller { overflow: visible !important; height: auto !important; max-height: none !important; }
+}
+
+[data-bs-theme="dark"],
+.dark-mode {
+  --fc-classic-background: var(--bs-body-bg, #2b2f34);
+  --fc-classic-faint: rgba(255, 255, 255, 0.04);
+  --fc-classic-muted: rgba(255, 255, 255, 0.08);
+  --fc-classic-strong: rgba(255, 255, 255, 0.14);
+  --fc-classic-foreground: var(--bs-body-color, #f8f9fa);
+  --fc-classic-faint-foreground: #adb5bd;
+  --fc-classic-muted-foreground: #ced4da;
+  --fc-classic-border: var(--bs-border-color, #495057);
+  --fc-classic-strong-border: #6c757d;
+}
 
 .ngb-tp-input-container {
   button { line-height: 0.6em; padding: 0 0.75rem; }
@@ -777,10 +807,6 @@ ngb-pagination ul.pagination { justify-content: center; }
   width: 100%;
 }
 
-.list-summary {
-  font-size: 0.785rem;
-}
-
 /* 1. The Base Shape Class */
 .rounded-squircle {
   /* Reads the radius from a variable, defaults to 1rem if not specified */
@@ -825,3 +851,15 @@ ngb-pagination ul.pagination { justify-content: center; }
   transform: none !important;
   opacity: 1;
 }
+@media (max-width: 767.98px) {
+  body:has(#assistant-side-panel.is-expanded) {
+    overflow: hidden;
+  }
+}
+
+
+// @media (max-width: 767.98px) {
+//   html {
+//     font-size: 112.5%; // 18px base instead of 16px (+12.5% scale)
+//   }
+// }
