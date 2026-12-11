@@ -37,9 +37,9 @@
         "https://rekapi.unimas.my/ia/api/dataset/**",
         "https://rekapi.unimas.my/ia/api/screen/**",
         "https://rekapi.unimas.my/ia/api/dashboard/**",
-        "https://rekapi.unimas.my/ia/api/lookup/**",
-        "https://rekapi.unimas.my/ia/user/me"
+        "https://rekapi.unimas.my/ia/api/lookup/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",
@@ -55,6 +55,7 @@
         "https://rekapi.unimas.my/ia/api/public/lookup/**",
         "https://rekapi.unimas.my/ia/~/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",

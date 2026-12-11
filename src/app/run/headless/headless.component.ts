@@ -169,13 +169,10 @@ export class HeadlessComponent implements OnInit, OnDestroy {
 
     this.runService.onceDone(appId, email, true)
       .subscribe({
-        next: () => {
+        next: (user) => {
           this.onceSaving.set(false);
-          // Re-read the user so the gate reflects what was actually persisted.
-          this.userService.getUser().subscribe({
-            next: user => this.applyUser(user),
-            error: () => this.applyUser({ ...this.user(), once: true })
-          });
+          // Trust the persisted result: re-reading /user/me can return stale cached data.
+          this.applyUser({ ...this.user(), ...user });
         },
         error: () => {
           this.onceSaving.set(false);

@@ -37,9 +37,9 @@
         "https://io.ireka.my/api/dataset/**",
         "https://io.ireka.my/api/screen/**",
         "https://io.ireka.my/api/dashboard/**",
-        "https://io.ireka.my/api/lookup/**",
-        "https://io.ireka.my/user/me"
+        "https://io.ireka.my/api/lookup/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",
@@ -55,6 +55,7 @@
         "https://io.ireka.my/api/public/lookup/**",
         "https://io.ireka.my/~/**"
       ],
+      "version": 2,
       "cacheConfig": {
         "strategy": "freshness",
         "timeout": "10s",
