@@ -19,8 +19,8 @@ import { Injectable, inject } from '@angular/core';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { catchError, map, switchMap, tap } from 'rxjs/operators';
-import { OAUTH } from '../constant.service';
 import { getPath, getQuery } from '../utils';
+import { signInErrorMessage, signInRetryUrl, stripSignInError } from '../signin-error';
 import { UserService } from './user.service';
 
 @Injectable({ providedIn: 'root' })
@@ -68,10 +68,11 @@ export class AuthGuardService {
 
     if (error) {
       const parts = error.split('|');
-      localStorage.setItem('error', parts[0]);
-      if (parts.length > 1) {
-        this.setNextUrl(parts[1], parts[2] || localStorage.getItem('appId') || '', appPath);
-      }
+      localStorage.setItem('error', signInErrorMessage(parts[0]));
+      // The backend only sends the code, so remember which provider to retry with.
+      this.setNextUrl(parts[1] || localStorage.getItem('server') || '',
+        parts[2] || localStorage.getItem('appId') || '', appPath);
+      stripSignInError();
       window.location.href = '/assets/error.html';
       return of(false);
     }
@@ -113,7 +114,7 @@ export class AuthGuardService {
   }
 
   private setNextUrl(provider: string, appId: string, appPath: string) {
-    localStorage.setItem('nextUrl', `${OAUTH.AUTH_URI}/${provider}?appId=${encodeURIComponent(appId)}&appPath=${encodeURIComponent(appPath)}&client_context=runtime&redirect_uri=${encodeURIComponent(OAUTH.CALLBACK)}`);
+    localStorage.setItem('nextUrl', signInRetryUrl(provider, appId, appPath));
   }
 
   private sanitizedRedirect(redirect: string): string {
